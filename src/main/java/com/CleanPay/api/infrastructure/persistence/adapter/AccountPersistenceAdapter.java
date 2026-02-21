@@ -1,0 +1,35 @@
+package com.CleanPay.api.infrastructure.persistence.adapter;
+
+import com.CleanPay.api.domain.model.Account;
+import com.CleanPay.api.domain.repository.AccountRepository;
+import com.CleanPay.api.infrastructure.persistence.entity.AccountJpaEntity;
+import com.CleanPay.api.infrastructure.persistence.mapper.AccountPersistenceMapper;
+import com.CleanPay.api.infrastructure.persistence.repository.SpringDataAccountRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+import java.util.Optional;
+import java.util.UUID;
+
+@Component
+@RequiredArgsConstructor
+public class AccountPersistenceAdapter implements AccountRepository {
+
+    private final SpringDataAccountRepository springDataRepository;
+
+    private final AccountPersistenceMapper mapper;
+
+    @Override
+    public Account save(Account account) {
+        AccountJpaEntity jpaEntity = mapper.toJpa(account);
+
+        AccountJpaEntity savedEntity = springDataRepository.save(jpaEntity);
+
+        return mapper.toDomain(savedEntity);
+    }
+
+    @Override
+    public Optional<Account> findById(UUID id) {
+        return springDataRepository.findById(id).map(mapper::toDomain);
+    }
+}
