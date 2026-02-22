@@ -2,10 +2,10 @@ package com.CleanPay.api.infrastructure.web.controller;
 
 import com.CleanPay.api.application.usecase.AccountUseCases;
 import com.CleanPay.api.domain.model.Account;
-import com.CleanPay.api.infrastructure.web.dto.AccountRequest;
-import com.CleanPay.api.infrastructure.web.dto.AccountResponse;
-import com.CleanPay.api.infrastructure.web.dto.BalanceResponse;
+import com.CleanPay.api.domain.model.Transaction;
+import com.CleanPay.api.infrastructure.web.dto.*;
 import com.CleanPay.api.infrastructure.web.mapper.AccountWebMapper;
+import com.CleanPay.api.infrastructure.web.mapper.TransactionWebMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -27,7 +27,8 @@ import java.util.UUID;
 public class AccountController {
 
     private final AccountUseCases accountUseCases;
-    private final AccountWebMapper mapper;
+    private final AccountWebMapper accountWebMapper;
+    private final TransactionWebMapper transactionWebMapper;
 
     @Operation(summary = "Criar uma nova conta", description = "Cria uma nova conta com o nome do titular fornecido.")
     @ApiResponses(value = {
@@ -37,9 +38,9 @@ public class AccountController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public AccountResponse create(@RequestBody AccountRequest request) {
-        Account createdAccount = accountUseCases.create(mapper.toDomain(request));
+        Account createdAccount = accountUseCases.create(accountWebMapper.toDomain(request));
 
-        return mapper.toResponse(createdAccount);
+        return accountWebMapper.toResponse(createdAccount);
     }
 
     @Operation(summary = "Consultar saldo", description = "Retorna o saldo atual de uma conta específica usando seu ID.")
@@ -51,8 +52,25 @@ public class AccountController {
     public BalanceResponse getBalance(@PathVariable UUID id) {
         BigDecimal balance = accountUseCases.getBalance(id);
 
-        return mapper.toBalanceResponse(id, balance);
+        return accountWebMapper.toBalanceResponse(id, balance);
 
+    }
+
+    @Operation(summary = "Realizar depósito", description = "Adiciona fundos a uma conta existente. Uma transação do tipo DEPOSIT é registrada no Ledger com o saldo resultante.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Depósito realizado com sucesso",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = TransactionResponse.class))),
+            @ApiResponse(responseCode = "404", description = "Conta não encontrada",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "422", description = "Erro de regra de negócio (ex: conta bloqueada, valor inválido)",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    @PostMapping("/{id}/deposit")
+    @ResponseStatus(HttpStatus.CREATED)
+    public TransactionResponse deposit(@PathVariable UUID id, @RequestBody DepositRequest request) {
+        Transaction depositTransaction = accountUseCases.deposit(id, transactionWebMapper.toAmount(request));
+
+        return transactionWebMapper.toResponse(depositTransaction);
     }
 
 }

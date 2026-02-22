@@ -1,12 +1,17 @@
 package com.CleanPay.api.infrastructure.web.controller;
 
 import com.CleanPay.api.application.usecase.AccountUseCases;
+import com.CleanPay.api.domain.enums.TransactionType;
+import com.CleanPay.api.domain.exception.BusinessException;
 import com.CleanPay.api.domain.exception.ResourceNotFoundException;
 import com.CleanPay.api.domain.model.Account;
+import com.CleanPay.api.domain.model.Transaction;
 import com.CleanPay.api.infrastructure.web.dto.AccountResponse;
 import com.CleanPay.api.infrastructure.web.dto.BalanceResponse;
+import com.CleanPay.api.infrastructure.web.dto.TransactionResponse;
 import com.CleanPay.api.infrastructure.web.exception.GlobalExceptionHandler;
 import com.CleanPay.api.infrastructure.web.mapper.AccountWebMapper;
+import com.CleanPay.api.infrastructure.web.mapper.TransactionWebMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -18,6 +23,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -40,6 +46,9 @@ class AccountControllerTest {
 
     @MockitoBean
     private AccountWebMapper mapper;
+
+    @MockitoBean
+    private TransactionWebMapper transactionWebMapper;
 
     @Nested
     @DisplayName("POST /accounts")
@@ -109,4 +118,97 @@ class AccountControllerTest {
                     .andExpect(jsonPath("$.message").value("Conta Não encontrada"));
         }
     }
+
+    @Nested
+    @DisplayName("POST /accounts/{id}/deposit")
+    class Deposit {
+
+        @Test
+        @DisplayName("Deve retornar 201 Created com TransactionResponse ao depositar com sucesso")
+        void shouldReturn201WithTransactionResponse() throws Exception {
+            UUID accountId = UUID.randomUUID();
+            UUID transactionId = UUID.randomUUID();
+            BigDecimal amount = new BigDecimal("100.00");
+            BigDecimal balanceAfter = new BigDecimal("100.00");
+            OffsetDateTime createdAt = OffsetDateTime.now();
+
+            Transaction transaction = Transaction.builder()
+                    .id(transactionId)
+                    .accountId(accountId)
+                    .type(TransactionType.DEPOSIT)
+                    .amount(amount)
+                    .balanceAfter(balanceAfter)
+                    .createdAt(createdAt)
+                    .build();
+
+            TransactionResponse response = new TransactionResponse(
+                    transactionId, amount, balanceAfter, TransactionType.DEPOSIT, createdAt
+            );
+
+            when(transactionWebMapper.toAmount(any())).thenReturn(amount);
+            when(accountUseCases.deposit(eq(accountId), eq(amount))).thenReturn(transaction);
+            when(transactionWebMapper.toResponse(transaction)).thenReturn(response);
+
+            mockMvc.perform(post("/accounts/{id}/deposit", accountId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"amount\": 100.00}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.transactionId").value(transactionId.toString()))
+                    .andExpect(jsonPath("$.amount").value(100.00))
+                    .andExpect(jsonPath("$.balanceAfter").value(100.00))
+                    .andExpect(jsonPath("$.type").value("DEPOSIT"));
+        }
+
+        @Test
+        @DisplayName("Deve retornar 404 Not Found para conta inexistente")
+        void shouldReturn404WhenAccountNotFound() throws Exception {
+            UUID invalidId = UUID.randomUUID();
+
+            when(transactionWebMapper.toAmount(any())).thenReturn(new BigDecimal("100.00"));
+            when(accountUseCases.deposit(eq(invalidId), any()))
+                    .thenThrow(new ResourceNotFoundException("Conta"));
+
+            mockMvc.perform(post("/accounts/{id}/deposit", invalidId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"amount\": 100.00}"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.type").value("RECURSO_NAO_ENCONTRADO"))
+                    .andExpect(jsonPath("$.message").value("Conta Não encontrada"));
+        }
+
+        @Test
+        @DisplayName("Deve retornar 422 quando valor for inválido")
+        void shouldReturn422WhenAmountIsInvalid() throws Exception {
+            UUID accountId = UUID.randomUUID();
+
+            when(transactionWebMapper.toAmount(any())).thenReturn(BigDecimal.ZERO);
+            when(accountUseCases.deposit(eq(accountId), any()))
+                    .thenThrow(new BusinessException("O valor do depósito deve ser maior que zero."));
+
+            mockMvc.perform(post("/accounts/{id}/deposit", accountId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"amount\": 0}"))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.type").value("REGRA_NEGOCIO"))
+                    .andExpect(jsonPath("$.message").value("O valor do depósito deve ser maior que zero."));
+        }
+
+        @Test
+        @DisplayName("Deve retornar 422 quando conta estiver bloqueada")
+        void shouldReturn422WhenAccountIsBlocked() throws Exception {
+            UUID accountId = UUID.randomUUID();
+
+            when(transactionWebMapper.toAmount(any())).thenReturn(new BigDecimal("50.00"));
+            when(accountUseCases.deposit(eq(accountId), any()))
+                    .thenThrow(new BusinessException("A conta está bloqueada ou inativa."));
+
+            mockMvc.perform(post("/accounts/{id}/deposit", accountId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"amount\": 50.00}"))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.type").value("REGRA_NEGOCIO"))
+                    .andExpect(jsonPath("$.message").value("A conta está bloqueada ou inativa."));
+        }
+    }
 }
+

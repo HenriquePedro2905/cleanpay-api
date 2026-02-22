@@ -1,9 +1,12 @@
 package com.CleanPay.api.application.service;
 
+import com.CleanPay.api.domain.enums.TransactionType;
 import com.CleanPay.api.domain.exception.BusinessException;
 import com.CleanPay.api.domain.exception.ResourceNotFoundException;
 import com.CleanPay.api.domain.model.Account;
+import com.CleanPay.api.domain.model.Transaction;
 import com.CleanPay.api.domain.repository.AccountRepository;
+import com.CleanPay.api.domain.repository.TransactionRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -25,6 +28,9 @@ class AccountServiceTest {
 
     @Mock
     private AccountRepository accountRepository;
+
+    @Mock
+    private TransactionRepository transactionRepository;
 
     @InjectMocks
     private AccountService accountService;
@@ -157,6 +163,162 @@ class AccountServiceTest {
             );
 
             verify(accountRepository, times(1)).findById(invalidId);
+        }
+    }
+
+    @Nested
+    @DisplayName("Depósito")
+    class Deposit {
+
+        private Account buildActiveAccount(UUID id, BigDecimal balance) {
+            return Account.builder()
+                    .id(id)
+                    .holder_name("Pedro Silva")
+                    .balance(balance)
+                    .status("ACTIVE")
+                    .build();
+        }
+
+        @Test
+        @DisplayName("Deve depositar em conta com saldo zero e retornar transação com balanceAfter correto")
+        void shouldDepositAndReturnTransactionWithCorrectBalanceAfter() {
+            UUID accountId = UUID.randomUUID();
+            UUID transactionId = UUID.randomUUID();
+            BigDecimal amount = new BigDecimal("100.00");
+
+            Account account = buildActiveAccount(accountId, BigDecimal.ZERO);
+
+            when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
+            when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> {
+                Transaction input = inv.getArgument(0);
+                return Transaction.builder()
+                        .id(transactionId)
+                        .accountId(input.getAccountId())
+                        .type(input.getType())
+                        .amount(input.getAmount())
+                        .balanceAfter(input.getBalanceAfter())
+                        .description(input.getDescription())
+                        .build();
+            });
+
+            Transaction result = accountService.deposit(accountId, amount);
+
+            assertNotNull(result);
+            assertEquals(transactionId, result.getId());
+            assertEquals(TransactionType.DEPOSIT, result.getType());
+            assertEquals(0, amount.compareTo(result.getAmount()));
+            assertEquals(0, new BigDecimal("100.00").compareTo(result.getBalanceAfter()));
+            verify(accountRepository).save(any(Account.class));
+            verify(transactionRepository).save(any(Transaction.class));
+        }
+
+        @Test
+        @DisplayName("Deve depositar em conta com saldo pré-existente e balanceAfter refletir novo saldo")
+        void shouldDepositToAccountWithExistingBalance() {
+            UUID accountId = UUID.randomUUID();
+            BigDecimal existingBalance = new BigDecimal("250.50");
+            BigDecimal amount = new BigDecimal("100.00");
+
+            Account account = buildActiveAccount(accountId, existingBalance);
+
+            when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
+            when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            Transaction result = accountService.deposit(accountId, amount);
+
+            assertEquals(0, new BigDecimal("350.50").compareTo(result.getBalanceAfter()));
+        }
+
+        @Test
+        @DisplayName("Deve registrar balanceAfter cumulativo em múltiplos depósitos sequenciais")
+        void shouldHandleMultipleSequentialDeposits() {
+            UUID accountId = UUID.randomUUID();
+            Account account = buildActiveAccount(accountId, BigDecimal.ZERO);
+
+            when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
+            when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            Transaction t1 = accountService.deposit(accountId, new BigDecimal("100.00"));
+            Transaction t2 = accountService.deposit(accountId, new BigDecimal("50.00"));
+            Transaction t3 = accountService.deposit(accountId, new BigDecimal("25.00"));
+
+            assertEquals(0, new BigDecimal("100.00").compareTo(t1.getBalanceAfter()));
+            assertEquals(0, new BigDecimal("150.00").compareTo(t2.getBalanceAfter()));
+            assertEquals(0, new BigDecimal("175.00").compareTo(t3.getBalanceAfter()));
+            verify(accountRepository, times(3)).save(any(Account.class));
+            verify(transactionRepository, times(3)).save(any(Transaction.class));
+        }
+
+        @Test
+        @DisplayName("Deve lançar ResourceNotFoundException para conta inexistente")
+        void shouldThrowWhenAccountNotFound() {
+            UUID invalidId = UUID.randomUUID();
+
+            when(accountRepository.findByIdWithLock(invalidId)).thenReturn(Optional.empty());
+
+            assertThrows(
+                    ResourceNotFoundException.class,
+                    () -> accountService.deposit(invalidId, new BigDecimal("100.00"))
+            );
+
+            verify(accountRepository, never()).save(any());
+            verify(transactionRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Deve lançar BusinessException quando valor for zero")
+        void shouldThrowWhenAmountIsZero() {
+            UUID accountId = UUID.randomUUID();
+            Account account = buildActiveAccount(accountId, BigDecimal.ZERO);
+
+            when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
+
+            assertThrows(
+                    BusinessException.class,
+                    () -> accountService.deposit(accountId, BigDecimal.ZERO)
+            );
+
+            verify(transactionRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Deve lançar BusinessException quando valor for negativo")
+        void shouldThrowWhenAmountIsNegative() {
+            UUID accountId = UUID.randomUUID();
+            Account account = buildActiveAccount(accountId, BigDecimal.ZERO);
+
+            when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
+
+            assertThrows(
+                    BusinessException.class,
+                    () -> accountService.deposit(accountId, new BigDecimal("-50.00"))
+            );
+
+            verify(transactionRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Deve lançar BusinessException quando conta estiver bloqueada")
+        void shouldThrowWhenAccountIsBlocked() {
+            UUID accountId = UUID.randomUUID();
+            Account account = Account.builder()
+                    .id(accountId)
+                    .holder_name("Pedro Silva")
+                    .balance(new BigDecimal("100.00"))
+                    .status("BLOCKED")
+                    .build();
+
+            when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
+
+            assertThrows(
+                    BusinessException.class,
+                    () -> accountService.deposit(accountId, new BigDecimal("50.00"))
+            );
+
+            verify(transactionRepository, never()).save(any());
         }
     }
 }

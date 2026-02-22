@@ -16,7 +16,6 @@ import java.util.UUID;
 public class AccountPersistenceAdapter implements AccountRepository {
 
     private final SpringDataAccountRepository springDataRepository;
-
     private final AccountPersistenceMapper mapper;
 
     @Override
