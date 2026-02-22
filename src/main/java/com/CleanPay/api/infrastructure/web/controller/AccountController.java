@@ -73,4 +73,21 @@ public class AccountController {
         return transactionWebMapper.toResponse(depositTransaction);
     }
 
+    @Operation(summary = "Realizar saque", description = "Remove fundos de uma conta existente. Valida o saldo antes de autorizar a operação. Uma transação do tipo WITHDRAWAL é registrada no Ledger com o saldo resultante.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Saque realizado com sucesso",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = TransactionResponse.class))),
+            @ApiResponse(responseCode = "404", description = "Conta não encontrada",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "422", description = "Erro de regra de negócio (ex: saldo insuficiente, conta bloqueada, valor inválido)",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    @PostMapping("/{id}/withdraw")
+    @ResponseStatus(HttpStatus.CREATED)
+    public TransactionResponse withdraw(@PathVariable UUID id, @RequestBody WithdrawRequest request) {
+        Transaction withdrawTransaction = accountUseCases.withdraw(id, transactionWebMapper.toAmount(request));
+
+        return transactionWebMapper.toResponse(withdrawTransaction);
+    }
+
 }

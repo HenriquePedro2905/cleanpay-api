@@ -45,7 +45,7 @@ public class AccountService implements AccountUseCases {
     @Transactional
     @Override
     public Transaction deposit(UUID id, BigDecimal amount) {
-        Account account = getAccount(id);
+        Account account = getAccountWithLock(id);
 
         account.credit(amount);
         accountRepository.save(account);
@@ -54,8 +54,26 @@ public class AccountService implements AccountUseCases {
         return transactionRepository.save(tr);
     }
 
+    @Override
+    @Transactional
+    public Transaction withdraw(UUID id, BigDecimal amount) {
+        Account account = getAccountWithLock(id);
+
+        account.debit(amount);
+
+        accountRepository.save(account);
+
+        Transaction tr = account.createTransaction(amount, TransactionType.WITHDRAWAL, "Saque");
+        return transactionRepository.save(tr);
+    }
+
     private Account getAccount(UUID id) {
         return accountRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Conta"));
+    }
+
+    private Account getAccountWithLock(UUID id) {
+        return accountRepository.findByIdWithLock(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Conta"));
     }
 }

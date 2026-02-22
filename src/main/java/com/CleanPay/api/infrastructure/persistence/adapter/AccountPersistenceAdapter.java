@@ -31,4 +31,9 @@ public class AccountPersistenceAdapter implements AccountRepository {
     public Optional<Account> findById(UUID id) {
         return springDataRepository.findById(id).map(mapper::toDomain);
     }
+
+    @Override
+    public Optional<Account> findByIdWithLock(UUID id) {
+        return springDataRepository.findByIdWithLock(id).map(mapper::toDomain);
+    }
 }

@@ -10,4 +10,5 @@ public interface AccountUseCases {
     Account create (String holderName);
     BigDecimal getBalance(UUID idd);
     Transaction deposit(UUID id, BigDecimal amount);
+    Transaction withdraw(UUID id, BigDecimal amount);
 }
