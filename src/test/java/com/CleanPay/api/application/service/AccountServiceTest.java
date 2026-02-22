@@ -321,4 +321,159 @@ class AccountServiceTest {
             verify(transactionRepository, never()).save(any());
         }
     }
+
+    @Nested
+    @DisplayName("Saque")
+    class Withdraw {
+
+        private Account buildActiveAccount(UUID id, BigDecimal balance) {
+            return Account.builder()
+                    .id(id)
+                    .holder_name("Pedro Silva")
+                    .balance(balance)
+                    .status("ACTIVE")
+                    .build();
+        }
+
+        @Test
+        @DisplayName("Deve sacar valor menor que o saldo e retornar transação WITHDRAWAL com balanceAfter correto")
+        void shouldWithdrawAndReturnTransactionWithCorrectBalanceAfter() {
+            UUID accountId = UUID.randomUUID();
+            UUID transactionId = UUID.randomUUID();
+            BigDecimal amount = new BigDecimal("100.00");
+
+            Account account = buildActiveAccount(accountId, new BigDecimal("500.00"));
+
+            when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
+            when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> {
+                Transaction input = inv.getArgument(0);
+                return Transaction.builder()
+                        .id(transactionId)
+                        .accountId(input.getAccountId())
+                        .type(input.getType())
+                        .amount(input.getAmount())
+                        .balanceAfter(input.getBalanceAfter())
+                        .description(input.getDescription())
+                        .build();
+            });
+
+            Transaction result = accountService.withdraw(accountId, amount);
+
+            assertNotNull(result);
+            assertEquals(transactionId, result.getId());
+            assertEquals(TransactionType.WITHDRAWAL, result.getType());
+            assertEquals(0, amount.compareTo(result.getAmount()));
+            assertEquals(0, new BigDecimal("400.00").compareTo(result.getBalanceAfter()));
+            verify(accountRepository).save(any(Account.class));
+            verify(transactionRepository).save(any(Transaction.class));
+        }
+
+        @Test
+        @DisplayName("Deve sacar valor exatamente igual ao saldo, zerando a conta")
+        void shouldWithdrawExactBalanceResultingInZero() {
+            UUID accountId = UUID.randomUUID();
+            BigDecimal balance = new BigDecimal("200.00");
+
+            Account account = buildActiveAccount(accountId, balance);
+
+            when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
+            when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            Transaction result = accountService.withdraw(accountId, balance);
+
+            assertEquals(0, BigDecimal.ZERO.compareTo(result.getBalanceAfter()));
+        }
+
+        @Test
+        @DisplayName("Deve registrar balanceAfter cumulativo em múltiplos saques sequenciais")
+        void shouldHandleMultipleSequentialWithdrawals() {
+            UUID accountId = UUID.randomUUID();
+            Account account = buildActiveAccount(accountId, new BigDecimal("500.00"));
+
+            when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
+            when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            Transaction t1 = accountService.withdraw(accountId, new BigDecimal("100.00"));
+            Transaction t2 = accountService.withdraw(accountId, new BigDecimal("150.00"));
+            Transaction t3 = accountService.withdraw(accountId, new BigDecimal("50.00"));
+
+            assertEquals(0, new BigDecimal("400.00").compareTo(t1.getBalanceAfter()));
+            assertEquals(0, new BigDecimal("250.00").compareTo(t2.getBalanceAfter()));
+            assertEquals(0, new BigDecimal("200.00").compareTo(t3.getBalanceAfter()));
+            verify(accountRepository, times(3)).save(any(Account.class));
+            verify(transactionRepository, times(3)).save(any(Transaction.class));
+        }
+
+        @Test
+        @DisplayName("Deve lançar ResourceNotFoundException para conta inexistente")
+        void shouldThrowWhenAccountNotFound() {
+            UUID invalidId = UUID.randomUUID();
+
+            when(accountRepository.findByIdWithLock(invalidId)).thenReturn(Optional.empty());
+
+            assertThrows(
+                    ResourceNotFoundException.class,
+                    () -> accountService.withdraw(invalidId, new BigDecimal("100.00"))
+            );
+
+            verify(accountRepository, never()).save(any());
+            verify(transactionRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Deve lançar BusinessException quando valor for zero")
+        void shouldThrowWhenAmountIsZero() {
+            UUID accountId = UUID.randomUUID();
+            Account account = buildActiveAccount(accountId, new BigDecimal("100.00"));
+
+            when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
+
+            assertThrows(
+                    BusinessException.class,
+                    () -> accountService.withdraw(accountId, BigDecimal.ZERO)
+            );
+
+            verify(transactionRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Deve lançar BusinessException quando valor for negativo")
+        void shouldThrowWhenAmountIsNegative() {
+            UUID accountId = UUID.randomUUID();
+            Account account = buildActiveAccount(accountId, new BigDecimal("100.00"));
+
+            when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
+
+            assertThrows(
+                    BusinessException.class,
+                    () -> accountService.withdraw(accountId, new BigDecimal("-50.00"))
+            );
+
+            verify(transactionRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Deve lançar BusinessException quando conta estiver bloqueada")
+        void shouldThrowWhenAccountIsBlocked() {
+            UUID accountId = UUID.randomUUID();
+            Account account = Account.builder()
+                    .id(accountId)
+                    .holder_name("Pedro Silva")
+                    .balance(new BigDecimal("100.00"))
+                    .status("BLOCKED")
+                    .build();
+
+            when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
+
+            assertThrows(
+                    BusinessException.class,
+                    () -> accountService.withdraw(accountId, new BigDecimal("50.00"))
+            );
+
+            verify(transactionRepository, never()).save(any());
+        }
+    }
 }

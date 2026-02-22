@@ -56,6 +56,37 @@ class TransactionPersistenceMapperTest {
         }
 
         @Test
+        @DisplayName("Deve mapear JpaEntity WITHDRAWAL para o domínio corretamente")
+        void shouldMapWithdrawalJpaEntityToDomain() {
+            UUID id = UUID.randomUUID();
+            UUID accountId = UUID.randomUUID();
+            BigDecimal amount = new BigDecimal("150.00");
+            BigDecimal balanceAfter = new BigDecimal("200.50");
+            OffsetDateTime createdAt = OffsetDateTime.now();
+
+            TransactionJpaEntity entity = TransactionJpaEntity.builder()
+                    .id(id)
+                    .accountId(accountId)
+                    .type(TransactionType.WITHDRAWAL)
+                    .amount(amount)
+                    .balanceAfter(balanceAfter)
+                    .description("Saque")
+                    .createdAt(createdAt)
+                    .build();
+
+            Transaction result = mapper.toDomain(entity);
+
+            assertNotNull(result);
+            assertEquals(id, result.getId());
+            assertEquals(accountId, result.getAccountId());
+            assertEquals(TransactionType.WITHDRAWAL, result.getType());
+            assertEquals(0, amount.compareTo(result.getAmount()));
+            assertEquals(0, balanceAfter.compareTo(result.getBalanceAfter()));
+            assertEquals("Saque", result.getDescription());
+            assertEquals(createdAt, result.getCreatedAt());
+        }
+
+        @Test
         @DisplayName("Deve retornar null quando JpaEntity for null")
         void shouldReturnNullWhenJpaEntityIsNull() {
             Transaction result = mapper.toDomain(null);
@@ -99,6 +130,37 @@ class TransactionPersistenceMapperTest {
             assertEquals(0, balanceAfter.compareTo(result.getBalanceAfter()));
             assertEquals(transferId, result.getTransferId());
             assertEquals("Depósito", result.getDescription());
+            assertEquals(createdAt, result.getCreatedAt());
+        }
+
+        @Test
+        @DisplayName("Deve mapear Transaction WITHDRAWAL para JpaEntity corretamente")
+        void shouldMapWithdrawalTransactionToJpaEntity() {
+            UUID id = UUID.randomUUID();
+            UUID accountId = UUID.randomUUID();
+            BigDecimal amount = new BigDecimal("75.00");
+            BigDecimal balanceAfter = new BigDecimal("425.00");
+            OffsetDateTime createdAt = OffsetDateTime.now();
+
+            Transaction transaction = Transaction.builder()
+                    .id(id)
+                    .accountId(accountId)
+                    .type(TransactionType.WITHDRAWAL)
+                    .amount(amount)
+                    .balanceAfter(balanceAfter)
+                    .description("Saque")
+                    .createdAt(createdAt)
+                    .build();
+
+            TransactionJpaEntity result = mapper.toJpa(transaction);
+
+            assertNotNull(result);
+            assertEquals(id, result.getId());
+            assertEquals(accountId, result.getAccountId());
+            assertEquals(TransactionType.WITHDRAWAL, result.getType());
+            assertEquals(0, amount.compareTo(result.getAmount()));
+            assertEquals(0, balanceAfter.compareTo(result.getBalanceAfter()));
+            assertEquals("Saque", result.getDescription());
             assertEquals(createdAt, result.getCreatedAt());
         }
 

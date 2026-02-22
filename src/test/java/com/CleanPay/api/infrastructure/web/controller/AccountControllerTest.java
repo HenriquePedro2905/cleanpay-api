@@ -8,7 +8,9 @@ import com.CleanPay.api.domain.model.Account;
 import com.CleanPay.api.domain.model.Transaction;
 import com.CleanPay.api.infrastructure.web.dto.AccountResponse;
 import com.CleanPay.api.infrastructure.web.dto.BalanceResponse;
+import com.CleanPay.api.infrastructure.web.dto.DepositRequest;
 import com.CleanPay.api.infrastructure.web.dto.TransactionResponse;
+import com.CleanPay.api.infrastructure.web.dto.WithdrawRequest;
 import com.CleanPay.api.infrastructure.web.exception.GlobalExceptionHandler;
 import com.CleanPay.api.infrastructure.web.mapper.AccountWebMapper;
 import com.CleanPay.api.infrastructure.web.mapper.TransactionWebMapper;
@@ -145,7 +147,7 @@ class AccountControllerTest {
                     transactionId, amount, balanceAfter, TransactionType.DEPOSIT, createdAt
             );
 
-            when(transactionWebMapper.toAmount(any())).thenReturn(amount);
+            when(transactionWebMapper.toAmount(any(DepositRequest.class))).thenReturn(amount);
             when(accountUseCases.deposit(eq(accountId), eq(amount))).thenReturn(transaction);
             when(transactionWebMapper.toResponse(transaction)).thenReturn(response);
 
@@ -164,7 +166,7 @@ class AccountControllerTest {
         void shouldReturn404WhenAccountNotFound() throws Exception {
             UUID invalidId = UUID.randomUUID();
 
-            when(transactionWebMapper.toAmount(any())).thenReturn(new BigDecimal("100.00"));
+            when(transactionWebMapper.toAmount(any(DepositRequest.class))).thenReturn(new BigDecimal("100.00"));
             when(accountUseCases.deposit(eq(invalidId), any()))
                     .thenThrow(new ResourceNotFoundException("Conta"));
 
@@ -181,7 +183,7 @@ class AccountControllerTest {
         void shouldReturn422WhenAmountIsInvalid() throws Exception {
             UUID accountId = UUID.randomUUID();
 
-            when(transactionWebMapper.toAmount(any())).thenReturn(BigDecimal.ZERO);
+            when(transactionWebMapper.toAmount(any(DepositRequest.class))).thenReturn(BigDecimal.ZERO);
             when(accountUseCases.deposit(eq(accountId), any()))
                     .thenThrow(new BusinessException("O valor do depósito deve ser maior que zero."));
 
@@ -198,11 +200,103 @@ class AccountControllerTest {
         void shouldReturn422WhenAccountIsBlocked() throws Exception {
             UUID accountId = UUID.randomUUID();
 
-            when(transactionWebMapper.toAmount(any())).thenReturn(new BigDecimal("50.00"));
+            when(transactionWebMapper.toAmount(any(DepositRequest.class))).thenReturn(new BigDecimal("50.00"));
             when(accountUseCases.deposit(eq(accountId), any()))
                     .thenThrow(new BusinessException("A conta está bloqueada ou inativa."));
 
             mockMvc.perform(post("/accounts/{id}/deposit", accountId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"amount\": 50.00}"))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.type").value("REGRA_NEGOCIO"))
+                    .andExpect(jsonPath("$.message").value("A conta está bloqueada ou inativa."));
+        }
+    }
+
+    @Nested
+    @DisplayName("POST /accounts/{id}/withdraw")
+    class Withdraw {
+
+        @Test
+        @DisplayName("Deve retornar 201 Created com TransactionResponse ao sacar com sucesso")
+        void shouldReturn201WithTransactionResponse() throws Exception {
+            UUID accountId = UUID.randomUUID();
+            UUID transactionId = UUID.randomUUID();
+            BigDecimal amount = new BigDecimal("100.00");
+            BigDecimal balanceAfter = new BigDecimal("400.00");
+            OffsetDateTime createdAt = OffsetDateTime.now();
+
+            Transaction transaction = Transaction.builder()
+                    .id(transactionId)
+                    .accountId(accountId)
+                    .type(TransactionType.WITHDRAWAL)
+                    .amount(amount)
+                    .balanceAfter(balanceAfter)
+                    .createdAt(createdAt)
+                    .build();
+
+            TransactionResponse response = new TransactionResponse(
+                    transactionId, amount, balanceAfter, TransactionType.WITHDRAWAL, createdAt
+            );
+
+            when(transactionWebMapper.toAmount(any(WithdrawRequest.class))).thenReturn(amount);
+            when(accountUseCases.withdraw(eq(accountId), eq(amount))).thenReturn(transaction);
+            when(transactionWebMapper.toResponse(transaction)).thenReturn(response);
+
+            mockMvc.perform(post("/accounts/{id}/withdraw", accountId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"amount\": 100.00}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.transactionId").value(transactionId.toString()))
+                    .andExpect(jsonPath("$.amount").value(100.00))
+                    .andExpect(jsonPath("$.balanceAfter").value(400.00))
+                    .andExpect(jsonPath("$.type").value("WITHDRAWAL"));
+        }
+
+        @Test
+        @DisplayName("Deve retornar 404 Not Found para conta inexistente")
+        void shouldReturn404WhenAccountNotFound() throws Exception {
+            UUID invalidId = UUID.randomUUID();
+
+            when(transactionWebMapper.toAmount(any(WithdrawRequest.class))).thenReturn(new BigDecimal("100.00"));
+            when(accountUseCases.withdraw(eq(invalidId), any()))
+                    .thenThrow(new ResourceNotFoundException("Conta"));
+
+            mockMvc.perform(post("/accounts/{id}/withdraw", invalidId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"amount\": 100.00}"))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.type").value("RECURSO_NAO_ENCONTRADO"))
+                    .andExpect(jsonPath("$.message").value("Conta Não encontrada"));
+        }
+
+        @Test
+        @DisplayName("Deve retornar 422 quando saldo for insuficiente")
+        void shouldReturn422WhenInsufficientBalance() throws Exception {
+            UUID accountId = UUID.randomUUID();
+
+            when(transactionWebMapper.toAmount(any(WithdrawRequest.class))).thenReturn(new BigDecimal("1000.00"));
+            when(accountUseCases.withdraw(eq(accountId), any()))
+                    .thenThrow(new BusinessException("Saldo Insuficente para realizar a operação"));
+
+            mockMvc.perform(post("/accounts/{id}/withdraw", accountId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"amount\": 1000.00}"))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.type").value("REGRA_NEGOCIO"))
+                    .andExpect(jsonPath("$.message").value("Saldo Insuficente para realizar a operação"));
+        }
+
+        @Test
+        @DisplayName("Deve retornar 422 quando conta estiver bloqueada")
+        void shouldReturn422WhenAccountIsBlocked() throws Exception {
+            UUID accountId = UUID.randomUUID();
+
+            when(transactionWebMapper.toAmount(any(WithdrawRequest.class))).thenReturn(new BigDecimal("50.00"));
+            when(accountUseCases.withdraw(eq(accountId), any()))
+                    .thenThrow(new BusinessException("A conta está bloqueada ou inativa."));
+
+            mockMvc.perform(post("/accounts/{id}/withdraw", accountId)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"amount\": 50.00}"))
                     .andExpect(status().isUnprocessableEntity())

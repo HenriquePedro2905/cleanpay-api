@@ -87,6 +87,70 @@ class AccountTest {
     }
 
     @Nested
+    @DisplayName("debit — Débito em conta")
+    class Debit {
+
+        @Test
+        @DisplayName("Deve debitar valor menor que o saldo disponível")
+        void shouldDebitAmountLessThanBalance() {
+            Account account = buildAccount(new BigDecimal("500.00"), "ACTIVE");
+
+            account.debit(new BigDecimal("200.00"));
+
+            assertEquals(0, new BigDecimal("300.00").compareTo(account.getBalance()));
+        }
+
+        @Test
+        @DisplayName("Deve debitar valor exatamente igual ao saldo, zerando a conta")
+        void shouldDebitExactBalanceResultingInZero() {
+            Account account = buildAccount(new BigDecimal("100.00"), "ACTIVE");
+
+            account.debit(new BigDecimal("100.00"));
+
+            assertEquals(0, BigDecimal.ZERO.compareTo(account.getBalance()));
+        }
+
+        @Test
+        @DisplayName("Deve lançar BusinessException quando valor for zero")
+        void shouldThrowWhenAmountIsZero() {
+            Account account = buildAccount(new BigDecimal("100.00"), "ACTIVE");
+
+            BusinessException ex = assertThrows(
+                    BusinessException.class,
+                    () -> account.debit(BigDecimal.ZERO)
+            );
+
+            assertEquals("O valor do débito deve ser maior que zero", ex.getMessage());
+        }
+
+        @Test
+        @DisplayName("Deve lançar BusinessException quando valor for negativo")
+        void shouldThrowWhenAmountIsNegative() {
+            Account account = buildAccount(new BigDecimal("100.00"), "ACTIVE");
+
+            BusinessException ex = assertThrows(
+                    BusinessException.class,
+                    () -> account.debit(new BigDecimal("-50.00"))
+            );
+
+            assertEquals("O valor do débito deve ser maior que zero", ex.getMessage());
+        }
+
+        @Test
+        @DisplayName("Deve lançar BusinessException quando conta estiver bloqueada")
+        void shouldThrowWhenAccountIsBlocked() {
+            Account account = buildAccount(new BigDecimal("100.00"), "BLOCKED");
+
+            BusinessException ex = assertThrows(
+                    BusinessException.class,
+                    () -> account.debit(new BigDecimal("50.00"))
+            );
+
+            assertEquals("A conta está bloqueada ou inativa.", ex.getMessage());
+        }
+    }
+
+    @Nested
     @DisplayName("createTransaction — Criar transação de depósito")
     class CreateTransaction {
 
@@ -108,6 +172,31 @@ class AccountTest {
             assertEquals(0, new BigDecimal("50.00").compareTo(transaction.getAmount()));
             assertEquals(0, new BigDecimal("250.00").compareTo(transaction.getBalanceAfter()));
             assertEquals("Depósito", transaction.getDescription());
+        }
+    }
+
+    @Nested
+    @DisplayName("createTransaction — Criar transação de saque")
+    class CreateWithdrawalTransaction {
+
+        @Test
+        @DisplayName("Deve criar transação WITHDRAWAL com balanceAfter correto")
+        void shouldCreateWithdrawalTransactionWithCorrectBalanceAfter() {
+            Account account = buildAccount(new BigDecimal("500.00"), "ACTIVE");
+            account.debit(new BigDecimal("150.00"));
+
+            Transaction transaction = account.createTransaction(
+                    new BigDecimal("150.00"),
+                    TransactionType.WITHDRAWAL,
+                    "Saque"
+            );
+
+            assertNotNull(transaction);
+            assertEquals(account.getId(), transaction.getAccountId());
+            assertEquals(TransactionType.WITHDRAWAL, transaction.getType());
+            assertEquals(0, new BigDecimal("150.00").compareTo(transaction.getAmount()));
+            assertEquals(0, new BigDecimal("350.00").compareTo(transaction.getBalanceAfter()));
+            assertEquals("Saque", transaction.getDescription());
         }
     }
 }
