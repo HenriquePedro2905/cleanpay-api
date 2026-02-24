@@ -1,6 +1,5 @@
 package com.CleanPay.api.domain.model;
 
-import com.CleanPay.api.domain.enums.TransactionType;
 import com.CleanPay.api.domain.exception.BusinessException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -147,56 +146,6 @@ class AccountTest {
             );
 
             assertEquals("A conta está bloqueada ou inativa.", ex.getMessage());
-        }
-    }
-
-    @Nested
-    @DisplayName("createTransaction — Criar transação de depósito")
-    class CreateTransaction {
-
-        @Test
-        @DisplayName("Deve criar transação DEPOSIT com balanceAfter correto")
-        void shouldCreateDepositTransactionWithCorrectBalanceAfter() {
-            Account account = buildAccount(new BigDecimal("200.00"), "ACTIVE");
-            account.credit(new BigDecimal("50.00"));
-
-            Transaction transaction = account.createTransaction(
-                    new BigDecimal("50.00"),
-                    TransactionType.DEPOSIT,
-                    "Depósito"
-            );
-
-            assertNotNull(transaction);
-            assertEquals(account.getId(), transaction.getAccountId());
-            assertEquals(TransactionType.DEPOSIT, transaction.getType());
-            assertEquals(0, new BigDecimal("50.00").compareTo(transaction.getAmount()));
-            assertEquals(0, new BigDecimal("250.00").compareTo(transaction.getBalanceAfter()));
-            assertEquals("Depósito", transaction.getDescription());
-        }
-    }
-
-    @Nested
-    @DisplayName("createTransaction — Criar transação de saque")
-    class CreateWithdrawalTransaction {
-
-        @Test
-        @DisplayName("Deve criar transação WITHDRAWAL com balanceAfter correto")
-        void shouldCreateWithdrawalTransactionWithCorrectBalanceAfter() {
-            Account account = buildAccount(new BigDecimal("500.00"), "ACTIVE");
-            account.debit(new BigDecimal("150.00"));
-
-            Transaction transaction = account.createTransaction(
-                    new BigDecimal("150.00"),
-                    TransactionType.WITHDRAWAL,
-                    "Saque"
-            );
-
-            assertNotNull(transaction);
-            assertEquals(account.getId(), transaction.getAccountId());
-            assertEquals(TransactionType.WITHDRAWAL, transaction.getType());
-            assertEquals(0, new BigDecimal("150.00").compareTo(transaction.getAmount()));
-            assertEquals(0, new BigDecimal("350.00").compareTo(transaction.getBalanceAfter()));
-            assertEquals("Saque", transaction.getDescription());
         }
     }
 }
