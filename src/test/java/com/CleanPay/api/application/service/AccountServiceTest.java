@@ -6,7 +6,6 @@ import com.CleanPay.api.domain.exception.ResourceNotFoundException;
 import com.CleanPay.api.domain.model.Account;
 import com.CleanPay.api.domain.model.Transaction;
 import com.CleanPay.api.domain.repository.AccountRepository;
-import com.CleanPay.api.domain.repository.TransactionRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -21,6 +20,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -30,7 +30,7 @@ class AccountServiceTest {
     private AccountRepository accountRepository;
 
     @Mock
-    private TransactionRepository transactionRepository;
+    private TransactionService transactionService;
 
     @InjectMocks
     private AccountService accountService;
@@ -190,17 +190,16 @@ class AccountServiceTest {
 
             when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
             when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> {
-                Transaction input = inv.getArgument(0);
-                return Transaction.builder()
-                        .id(transactionId)
-                        .accountId(input.getAccountId())
-                        .type(input.getType())
-                        .amount(input.getAmount())
-                        .balanceAfter(input.getBalanceAfter())
-                        .description(input.getDescription())
-                        .build();
-            });
+            when(transactionService.register(any(Account.class), eq(amount),
+                    eq(TransactionType.DEPOSIT), eq("Depósito")))
+                    .thenReturn(Transaction.builder()
+                            .id(transactionId)
+                            .accountId(accountId)
+                            .type(TransactionType.DEPOSIT)
+                            .amount(amount)
+                            .balanceAfter(new BigDecimal("100.00"))
+                            .description("Depósito")
+                            .build());
 
             Transaction result = accountService.deposit(accountId, amount);
 
@@ -210,7 +209,8 @@ class AccountServiceTest {
             assertEquals(0, amount.compareTo(result.getAmount()));
             assertEquals(0, new BigDecimal("100.00").compareTo(result.getBalanceAfter()));
             verify(accountRepository).save(any(Account.class));
-            verify(transactionRepository).save(any(Transaction.class));
+            verify(transactionService).register(any(Account.class), eq(amount),
+                    eq(TransactionType.DEPOSIT), eq("Depósito"));
         }
 
         @Test
@@ -224,7 +224,15 @@ class AccountServiceTest {
 
             when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
             when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(transactionService.register(any(Account.class), eq(amount),
+                    eq(TransactionType.DEPOSIT), eq("Depósito")))
+                    .thenReturn(Transaction.builder()
+                            .accountId(accountId)
+                            .type(TransactionType.DEPOSIT)
+                            .amount(amount)
+                            .balanceAfter(new BigDecimal("350.50"))
+                            .description("Depósito")
+                            .build());
 
             Transaction result = accountService.deposit(accountId, amount);
 
@@ -239,7 +247,19 @@ class AccountServiceTest {
 
             when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
             when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(transactionService.register(any(Account.class), any(BigDecimal.class),
+                    eq(TransactionType.DEPOSIT), eq("Depósito")))
+                    .thenAnswer(inv -> {
+                        Account acc = inv.getArgument(0);
+                        BigDecimal amt = inv.getArgument(1);
+                        return Transaction.builder()
+                                .accountId(acc.getId())
+                                .type(TransactionType.DEPOSIT)
+                                .amount(amt)
+                                .balanceAfter(acc.getBalance())
+                                .description("Depósito")
+                                .build();
+                    });
 
             Transaction t1 = accountService.deposit(accountId, new BigDecimal("100.00"));
             Transaction t2 = accountService.deposit(accountId, new BigDecimal("50.00"));
@@ -249,7 +269,8 @@ class AccountServiceTest {
             assertEquals(0, new BigDecimal("150.00").compareTo(t2.getBalanceAfter()));
             assertEquals(0, new BigDecimal("175.00").compareTo(t3.getBalanceAfter()));
             verify(accountRepository, times(3)).save(any(Account.class));
-            verify(transactionRepository, times(3)).save(any(Transaction.class));
+            verify(transactionService, times(3)).register(any(Account.class), any(BigDecimal.class),
+                    eq(TransactionType.DEPOSIT), eq("Depósito"));
         }
 
         @Test
@@ -265,7 +286,7 @@ class AccountServiceTest {
             );
 
             verify(accountRepository, never()).save(any());
-            verify(transactionRepository, never()).save(any());
+            verify(transactionService, never()).register(any(), any(), any(), any());
         }
 
         @Test
@@ -281,7 +302,7 @@ class AccountServiceTest {
                     () -> accountService.deposit(accountId, BigDecimal.ZERO)
             );
 
-            verify(transactionRepository, never()).save(any());
+            verify(transactionService, never()).register(any(), any(), any(), any());
         }
 
         @Test
@@ -297,7 +318,7 @@ class AccountServiceTest {
                     () -> accountService.deposit(accountId, new BigDecimal("-50.00"))
             );
 
-            verify(transactionRepository, never()).save(any());
+            verify(transactionService, never()).register(any(), any(), any(), any());
         }
 
         @Test
@@ -318,7 +339,7 @@ class AccountServiceTest {
                     () -> accountService.deposit(accountId, new BigDecimal("50.00"))
             );
 
-            verify(transactionRepository, never()).save(any());
+            verify(transactionService, never()).register(any(), any(), any(), any());
         }
     }
 
@@ -346,17 +367,16 @@ class AccountServiceTest {
 
             when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
             when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> {
-                Transaction input = inv.getArgument(0);
-                return Transaction.builder()
-                        .id(transactionId)
-                        .accountId(input.getAccountId())
-                        .type(input.getType())
-                        .amount(input.getAmount())
-                        .balanceAfter(input.getBalanceAfter())
-                        .description(input.getDescription())
-                        .build();
-            });
+            when(transactionService.register(any(Account.class), eq(amount),
+                    eq(TransactionType.WITHDRAWAL), eq("Saque")))
+                    .thenReturn(Transaction.builder()
+                            .id(transactionId)
+                            .accountId(accountId)
+                            .type(TransactionType.WITHDRAWAL)
+                            .amount(amount)
+                            .balanceAfter(new BigDecimal("400.00"))
+                            .description("Saque")
+                            .build());
 
             Transaction result = accountService.withdraw(accountId, amount);
 
@@ -366,7 +386,8 @@ class AccountServiceTest {
             assertEquals(0, amount.compareTo(result.getAmount()));
             assertEquals(0, new BigDecimal("400.00").compareTo(result.getBalanceAfter()));
             verify(accountRepository).save(any(Account.class));
-            verify(transactionRepository).save(any(Transaction.class));
+            verify(transactionService).register(any(Account.class), eq(amount),
+                    eq(TransactionType.WITHDRAWAL), eq("Saque"));
         }
 
         @Test
@@ -379,7 +400,15 @@ class AccountServiceTest {
 
             when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
             when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(transactionService.register(any(Account.class), eq(balance),
+                    eq(TransactionType.WITHDRAWAL), eq("Saque")))
+                    .thenReturn(Transaction.builder()
+                            .accountId(accountId)
+                            .type(TransactionType.WITHDRAWAL)
+                            .amount(balance)
+                            .balanceAfter(BigDecimal.ZERO)
+                            .description("Saque")
+                            .build());
 
             Transaction result = accountService.withdraw(accountId, balance);
 
@@ -394,7 +423,19 @@ class AccountServiceTest {
 
             when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
             when(accountRepository.save(any(Account.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(transactionService.register(any(Account.class), any(BigDecimal.class),
+                    eq(TransactionType.WITHDRAWAL), eq("Saque")))
+                    .thenAnswer(inv -> {
+                        Account acc = inv.getArgument(0);
+                        BigDecimal amt = inv.getArgument(1);
+                        return Transaction.builder()
+                                .accountId(acc.getId())
+                                .type(TransactionType.WITHDRAWAL)
+                                .amount(amt)
+                                .balanceAfter(acc.getBalance())
+                                .description("Saque")
+                                .build();
+                    });
 
             Transaction t1 = accountService.withdraw(accountId, new BigDecimal("100.00"));
             Transaction t2 = accountService.withdraw(accountId, new BigDecimal("150.00"));
@@ -404,7 +445,8 @@ class AccountServiceTest {
             assertEquals(0, new BigDecimal("250.00").compareTo(t2.getBalanceAfter()));
             assertEquals(0, new BigDecimal("200.00").compareTo(t3.getBalanceAfter()));
             verify(accountRepository, times(3)).save(any(Account.class));
-            verify(transactionRepository, times(3)).save(any(Transaction.class));
+            verify(transactionService, times(3)).register(any(Account.class), any(BigDecimal.class),
+                    eq(TransactionType.WITHDRAWAL), eq("Saque"));
         }
 
         @Test
@@ -420,7 +462,7 @@ class AccountServiceTest {
             );
 
             verify(accountRepository, never()).save(any());
-            verify(transactionRepository, never()).save(any());
+            verify(transactionService, never()).register(any(), any(), any(), any());
         }
 
         @Test
@@ -436,7 +478,7 @@ class AccountServiceTest {
                     () -> accountService.withdraw(accountId, BigDecimal.ZERO)
             );
 
-            verify(transactionRepository, never()).save(any());
+            verify(transactionService, never()).register(any(), any(), any(), any());
         }
 
         @Test
@@ -452,7 +494,7 @@ class AccountServiceTest {
                     () -> accountService.withdraw(accountId, new BigDecimal("-50.00"))
             );
 
-            verify(transactionRepository, never()).save(any());
+            verify(transactionService, never()).register(any(), any(), any(), any());
         }
 
         @Test
@@ -473,7 +515,7 @@ class AccountServiceTest {
                     () -> accountService.withdraw(accountId, new BigDecimal("50.00"))
             );
 
-            verify(transactionRepository, never()).save(any());
+            verify(transactionService, never()).register(any(), any(), any(), any());
         }
     }
 }

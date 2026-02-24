@@ -7,7 +7,6 @@ import com.CleanPay.api.domain.exception.ResourceNotFoundException;
 import com.CleanPay.api.domain.model.Account;
 import com.CleanPay.api.domain.model.Transaction;
 import com.CleanPay.api.domain.repository.AccountRepository;
-import com.CleanPay.api.domain.repository.TransactionRepository;
 import jakarta.transaction.Transactional;
 
 import java.math.BigDecimal;
@@ -15,12 +14,13 @@ import java.util.UUID;
 
 public class AccountService implements AccountUseCases {
     private final AccountRepository accountRepository;
-    private final TransactionRepository transactionRepository;
+    private final TransactionService transactionService;
 
-    public AccountService(AccountRepository accountRepository, TransactionRepository transactionRepository) {
+    public AccountService(AccountRepository accountRepository, TransactionService transactionService) {
         this.accountRepository = accountRepository;
-        this.transactionRepository = transactionRepository;
+        this.transactionService = transactionService;
     }
+
 
     @Override
     public Account create(String holderName) {
@@ -50,8 +50,7 @@ public class AccountService implements AccountUseCases {
         account.credit(amount);
         accountRepository.save(account);
 
-        Transaction tr = account.createTransaction(amount, TransactionType.DEPOSIT, "Depósito");
-        return transactionRepository.save(tr);
+        return transactionService.register(account, amount, TransactionType.DEPOSIT, "Depósito");
     }
 
     @Override
@@ -63,16 +62,15 @@ public class AccountService implements AccountUseCases {
 
         accountRepository.save(account);
 
-        Transaction tr = account.createTransaction(amount, TransactionType.WITHDRAWAL, "Saque");
-        return transactionRepository.save(tr);
+        return transactionService.register(account, amount, TransactionType.WITHDRAWAL, "Saque");
     }
 
-    private Account getAccount(UUID id) {
+    public Account getAccount(UUID id) {
         return accountRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Conta"));
     }
 
-    private Account getAccountWithLock(UUID id) {
+    public Account getAccountWithLock(UUID id) {
         return accountRepository.findByIdWithLock(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Conta"));
     }
