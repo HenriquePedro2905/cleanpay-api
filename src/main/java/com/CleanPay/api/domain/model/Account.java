@@ -1,6 +1,5 @@
 package com.CleanPay.api.domain.model;
 
-import com.CleanPay.api.domain.enums.TransactionType;
 import com.CleanPay.api.domain.exception.BusinessException;
 import lombok.Builder;
 import lombok.Getter;
@@ -48,16 +47,6 @@ public class Account {
     }
     public boolean isActive() {
         return this.status.equals("ACTIVE");
-    }
-
-    public Transaction createTransaction(BigDecimal amount, TransactionType type, String description) {
-        return Transaction.builder()
-                .accountId(this.id)
-                .balanceAfter(this.balance)
-                .amount(amount)
-                .type(type)
-                .description(description)
-                .build();
     }
 
 }

@@ -1,8 +1,11 @@
 package com.CleanPay.api.infrastructure.config;
 
 import com.CleanPay.api.application.service.AccountService;
+import com.CleanPay.api.application.service.TransactionService;
+import com.CleanPay.api.application.service.TransferService;
 import com.CleanPay.api.domain.repository.AccountRepository;
 import com.CleanPay.api.domain.repository.TransactionRepository;
+import com.CleanPay.api.domain.repository.TransferRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -10,7 +13,20 @@ import org.springframework.context.annotation.Configuration;
 public class BeanConfiguration {
 
     @Bean
-    public AccountService accountService(AccountRepository accountRepository, TransactionRepository transactionRepository) {
-        return new AccountService(accountRepository, transactionRepository);
+    public AccountService accountService(AccountRepository accountRepository, TransactionService transactionService) {
+        return new AccountService(accountRepository, transactionService);
+    }
+
+    @Bean
+    public TransactionService transactionService(TransactionRepository transactionService){
+        return new TransactionService(transactionService);
+    }
+
+    @Bean
+    public TransferService transferService (AccountService accountService,
+                           TransactionService transactionService,
+                           TransferRepository transferRepository,
+                           AccountRepository accountRepository) {
+        return new TransferService(accountService, transactionService, transferRepository, accountRepository);
     }
 }

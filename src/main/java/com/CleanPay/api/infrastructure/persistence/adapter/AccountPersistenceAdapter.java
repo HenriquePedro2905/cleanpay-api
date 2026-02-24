@@ -8,6 +8,7 @@ import com.CleanPay.api.infrastructure.persistence.repository.SpringDataAccountR
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -36,4 +37,16 @@ public class AccountPersistenceAdapter implements AccountRepository {
     public Optional<Account> findByIdWithLock(UUID id) {
         return springDataRepository.findByIdWithLock(id).map(mapper::toDomain);
     }
+
+    @Override
+    public List<Account> saveAll(List<Account> accounts) {
+
+        List<AccountJpaEntity> entities = accounts.stream().map(mapper::toJpa).toList();
+
+        List<AccountJpaEntity> saved = springDataRepository.saveAll(entities);
+
+        return saved.stream().map(mapper::toDomain).toList();
+    }
+
+
 }

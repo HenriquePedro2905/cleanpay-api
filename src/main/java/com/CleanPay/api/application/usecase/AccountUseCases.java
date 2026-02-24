@@ -2,6 +2,7 @@ package com.CleanPay.api.application.usecase;
 
 import com.CleanPay.api.domain.model.Account;
 import com.CleanPay.api.domain.model.Transaction;
+import com.CleanPay.api.domain.model.Transfer;
 
 import java.math.BigDecimal;
 import java.util.UUID;
