@@ -6,6 +6,8 @@ import com.CleanPay.api.infrastructure.web.dto.TransferRequest;
 import com.CleanPay.api.infrastructure.web.dto.TransferResponse;
 import org.springframework.stereotype.Component;
 
+import java.util.UUID;
+
 @Component
 public class TransferWebMapper {
     public TransferCommand toCommand(TransferRequest request) {

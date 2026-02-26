@@ -20,34 +20,40 @@ class TransactionWebMapperTest {
     private final TransactionWebMapper mapper = new TransactionWebMapper();
 
     @Nested
-    @DisplayName("toAmount — DepositRequest para BigDecimal")
-    class ToAmountDeposit {
+    @DisplayName("toDepositCommand — DepositRequest para DepositCommand")
+    class ToDepositCommand {
 
         @Test
         @DisplayName("Deve extrair amount do DepositRequest corretamente")
         void shouldExtractAmountFromDepositRequest() {
+            UUID id = UUID.randomUUID();
+            UUID idempotencyKey = UUID.randomUUID();
             BigDecimal amount = new BigDecimal("150.75");
             DepositRequest request = new DepositRequest(amount);
 
-            BigDecimal result = mapper.toAmount(request);
+            com.CleanPay.api.application.usecase.dto.DepositCommand result = mapper.toDepositCommand(id, request, idempotencyKey);
 
-            assertEquals(0, amount.compareTo(result));
+            assertEquals(id, result.id());
+            assertEquals(amount, result.amount());
+            assertEquals(idempotencyKey, result.idempotencyKey());
         }
     }
 
     @Nested
-    @DisplayName("toAmount — WithdrawRequest para BigDecimal")
-    class ToAmountWithdraw {
+    @DisplayName("toWithDrawCommand — WithdrawRequest para WithdrawCommand")
+    class ToWithDrawCommand {
 
         @Test
         @DisplayName("Deve extrair amount do WithdrawRequest corretamente")
         void shouldExtractAmountFromWithdrawRequest() {
+            UUID id = UUID.randomUUID();
             BigDecimal amount = new BigDecimal("250.00");
             WithdrawRequest request = new WithdrawRequest(amount);
 
-            BigDecimal result = mapper.toAmount(request);
+            com.CleanPay.api.application.usecase.dto.WithdrawCommand result = mapper.toWithDrawCommand(id, request);
 
-            assertEquals(0, amount.compareTo(result));
+            assertEquals(id, result.id());
+            assertEquals(amount, result.amount());
         }
     }
 

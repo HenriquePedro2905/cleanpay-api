@@ -1,5 +1,6 @@
 package com.CleanPay.api.infrastructure.web.controller;
 
+import com.CleanPay.api.application.exception.IdempotencyConflictException;
 import com.CleanPay.api.application.usecase.AccountUseCases;
 import com.CleanPay.api.domain.enums.TransactionType;
 import com.CleanPay.api.domain.exception.BusinessException;
@@ -21,6 +22,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import com.CleanPay.api.application.service.IdempotencyService;
+import com.CleanPay.api.application.usecase.dto.DepositCommand;
+import com.CleanPay.api.application.usecase.dto.WithdrawCommand;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -30,6 +34,7 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -51,6 +56,9 @@ class AccountControllerTest {
 
     @MockitoBean
     private TransactionWebMapper transactionWebMapper;
+
+    @MockitoBean
+    private IdempotencyService idempotencyService;
 
     @Nested
     @DisplayName("POST /accounts")
@@ -147,11 +155,13 @@ class AccountControllerTest {
                     transactionId, amount, balanceAfter, TransactionType.DEPOSIT, createdAt
             );
 
-            when(transactionWebMapper.toAmount(any(DepositRequest.class))).thenReturn(amount);
-            when(accountUseCases.deposit(eq(accountId), eq(amount))).thenReturn(transaction);
+            DepositCommand command = new DepositCommand(accountId, amount, UUID.randomUUID());
+            when(transactionWebMapper.toDepositCommand(eq(accountId), any(DepositRequest.class), any())).thenReturn(command);
+            when(accountUseCases.deposit(command)).thenReturn(transaction);
             when(transactionWebMapper.toResponse(transaction)).thenReturn(response);
 
             mockMvc.perform(post("/accounts/{id}/deposit", accountId)
+                            .header("X-Idempotency-Key", UUID.randomUUID().toString())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"amount\": 100.00}"))
                     .andExpect(status().isCreated())
@@ -166,11 +176,12 @@ class AccountControllerTest {
         void shouldReturn404WhenAccountNotFound() throws Exception {
             UUID invalidId = UUID.randomUUID();
 
-            when(transactionWebMapper.toAmount(any(DepositRequest.class))).thenReturn(new BigDecimal("100.00"));
-            when(accountUseCases.deposit(eq(invalidId), any()))
+            when(transactionWebMapper.toDepositCommand(eq(invalidId), any(DepositRequest.class), any())).thenReturn(new DepositCommand(invalidId, new BigDecimal("100.00"), UUID.randomUUID()));
+            when(accountUseCases.deposit(any(DepositCommand.class)))
                     .thenThrow(new ResourceNotFoundException("Conta"));
 
             mockMvc.perform(post("/accounts/{id}/deposit", invalidId)
+                            .header("X-Idempotency-Key", UUID.randomUUID().toString())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"amount\": 100.00}"))
                     .andExpect(status().isNotFound())
@@ -183,11 +194,12 @@ class AccountControllerTest {
         void shouldReturn422WhenAmountIsInvalid() throws Exception {
             UUID accountId = UUID.randomUUID();
 
-            when(transactionWebMapper.toAmount(any(DepositRequest.class))).thenReturn(BigDecimal.ZERO);
-            when(accountUseCases.deposit(eq(accountId), any()))
+            when(transactionWebMapper.toDepositCommand(eq(accountId), any(DepositRequest.class), any())).thenReturn(new DepositCommand(accountId, BigDecimal.ZERO, UUID.randomUUID()));
+            when(accountUseCases.deposit(any(DepositCommand.class)))
                     .thenThrow(new BusinessException("O valor do depósito deve ser maior que zero."));
 
             mockMvc.perform(post("/accounts/{id}/deposit", accountId)
+                            .header("X-Idempotency-Key", UUID.randomUUID().toString())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"amount\": 0}"))
                     .andExpect(status().isUnprocessableEntity())
@@ -200,16 +212,38 @@ class AccountControllerTest {
         void shouldReturn422WhenAccountIsBlocked() throws Exception {
             UUID accountId = UUID.randomUUID();
 
-            when(transactionWebMapper.toAmount(any(DepositRequest.class))).thenReturn(new BigDecimal("50.00"));
-            when(accountUseCases.deposit(eq(accountId), any()))
+            when(transactionWebMapper.toDepositCommand(eq(accountId), any(DepositRequest.class), any())).thenReturn(new DepositCommand(accountId, new BigDecimal("50.00"), UUID.randomUUID()));
+            when(accountUseCases.deposit(any(DepositCommand.class)))
                     .thenThrow(new BusinessException("A conta está bloqueada ou inativa."));
 
             mockMvc.perform(post("/accounts/{id}/deposit", accountId)
+                            .header("X-Idempotency-Key", UUID.randomUUID().toString())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"amount\": 50.00}"))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.type").value("REGRA_NEGOCIO"))
                     .andExpect(jsonPath("$.message").value("A conta está bloqueada ou inativa."));
+        }
+
+        @Test
+        @DisplayName("Deve retornar 409 Conflict quando idempotency key já foi processada no depósito")
+        void shouldReturn409WhenIdempotencyKeyAlreadyProcessed() throws Exception {
+            UUID accountId = UUID.randomUUID();
+            UUID idempotencyKey = UUID.randomUUID();
+            String originalResponse = "{\"transactionId\":\"" + UUID.randomUUID() + "\",\"amount\":100.00,\"balanceAfter\":100.00,\"type\":\"DEPOSIT\",\"createdAt\":\"2024-01-01T10:00:00Z\"}";
+
+            when(transactionWebMapper.toDepositCommand(eq(accountId), any(DepositRequest.class), any())).thenReturn(new DepositCommand(accountId, new BigDecimal("100.00"), UUID.randomUUID()));
+            doThrow(new IdempotencyConflictException(new com.fasterxml.jackson.databind.ObjectMapper().readTree(originalResponse)))
+                    .when(idempotencyService).checkAndLock(idempotencyKey, TransactionType.DEPOSIT);
+
+            mockMvc.perform(post("/accounts/{id}/deposit", accountId)
+                            .header("X-Idempotency-Key", idempotencyKey.toString())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"amount\": 100.00}"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.transactionId").exists())
+                    .andExpect(jsonPath("$.amount").value(100.00))
+                    .andExpect(jsonPath("$.type").value("DEPOSIT"));
         }
     }
 
@@ -239,11 +273,13 @@ class AccountControllerTest {
                     transactionId, amount, balanceAfter, TransactionType.WITHDRAWAL, createdAt
             );
 
-            when(transactionWebMapper.toAmount(any(WithdrawRequest.class))).thenReturn(amount);
-            when(accountUseCases.withdraw(eq(accountId), eq(amount))).thenReturn(transaction);
+            WithdrawCommand command = new WithdrawCommand(accountId, amount);
+            when(transactionWebMapper.toWithDrawCommand(eq(accountId), any(WithdrawRequest.class))).thenReturn(command);
+            when(accountUseCases.withdraw(command)).thenReturn(transaction);
             when(transactionWebMapper.toResponse(transaction)).thenReturn(response);
 
             mockMvc.perform(post("/accounts/{id}/withdraw", accountId)
+                            .header("X-Idempotency-Key", UUID.randomUUID().toString())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"amount\": 100.00}"))
                     .andExpect(status().isCreated())
@@ -258,11 +294,12 @@ class AccountControllerTest {
         void shouldReturn404WhenAccountNotFound() throws Exception {
             UUID invalidId = UUID.randomUUID();
 
-            when(transactionWebMapper.toAmount(any(WithdrawRequest.class))).thenReturn(new BigDecimal("100.00"));
-            when(accountUseCases.withdraw(eq(invalidId), any()))
+            when(transactionWebMapper.toWithDrawCommand(eq(invalidId), any(WithdrawRequest.class))).thenReturn(new WithdrawCommand(invalidId, new BigDecimal("100.00")));
+            when(accountUseCases.withdraw(any(WithdrawCommand.class)))
                     .thenThrow(new ResourceNotFoundException("Conta"));
 
             mockMvc.perform(post("/accounts/{id}/withdraw", invalidId)
+                            .header("X-Idempotency-Key", UUID.randomUUID().toString())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"amount\": 100.00}"))
                     .andExpect(status().isNotFound())
@@ -275,11 +312,12 @@ class AccountControllerTest {
         void shouldReturn422WhenInsufficientBalance() throws Exception {
             UUID accountId = UUID.randomUUID();
 
-            when(transactionWebMapper.toAmount(any(WithdrawRequest.class))).thenReturn(new BigDecimal("1000.00"));
-            when(accountUseCases.withdraw(eq(accountId), any()))
+            when(transactionWebMapper.toWithDrawCommand(eq(accountId), any(WithdrawRequest.class))).thenReturn(new WithdrawCommand(accountId, new BigDecimal("1000.00")));
+            when(accountUseCases.withdraw(any(WithdrawCommand.class)))
                     .thenThrow(new BusinessException("Saldo Insuficente para realizar a operação"));
 
             mockMvc.perform(post("/accounts/{id}/withdraw", accountId)
+                            .header("X-Idempotency-Key", UUID.randomUUID().toString())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"amount\": 1000.00}"))
                     .andExpect(status().isUnprocessableEntity())
@@ -292,16 +330,38 @@ class AccountControllerTest {
         void shouldReturn422WhenAccountIsBlocked() throws Exception {
             UUID accountId = UUID.randomUUID();
 
-            when(transactionWebMapper.toAmount(any(WithdrawRequest.class))).thenReturn(new BigDecimal("50.00"));
-            when(accountUseCases.withdraw(eq(accountId), any()))
+            when(transactionWebMapper.toWithDrawCommand(eq(accountId), any(WithdrawRequest.class))).thenReturn(new WithdrawCommand(accountId, new BigDecimal("50.00")));
+            when(accountUseCases.withdraw(any(WithdrawCommand.class)))
                     .thenThrow(new BusinessException("A conta está bloqueada ou inativa."));
 
             mockMvc.perform(post("/accounts/{id}/withdraw", accountId)
+                            .header("X-Idempotency-Key", UUID.randomUUID().toString())
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"amount\": 50.00}"))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.type").value("REGRA_NEGOCIO"))
                     .andExpect(jsonPath("$.message").value("A conta está bloqueada ou inativa."));
+        }
+
+        @Test
+        @DisplayName("Deve retornar 409 Conflict quando idempotency key já foi processada no saque")
+        void shouldReturn409WhenIdempotencyKeyAlreadyProcessedForWithdraw() throws Exception {
+            UUID accountId = UUID.randomUUID();
+            UUID idempotencyKey = UUID.randomUUID();
+            String originalResponse = "{\"transactionId\":\"" + UUID.randomUUID() + "\",\"amount\":50.00,\"balanceAfter\":200.00,\"type\":\"WITHDRAWAL\",\"createdAt\":\"2024-01-01T10:00:00Z\"}";
+
+            when(transactionWebMapper.toWithDrawCommand(eq(accountId), any(WithdrawRequest.class))).thenReturn(new WithdrawCommand(accountId, new BigDecimal("50.00")));
+            doThrow(new IdempotencyConflictException(new com.fasterxml.jackson.databind.ObjectMapper().readTree(originalResponse)))
+                    .when(idempotencyService).checkAndLock(idempotencyKey, TransactionType.WITHDRAWAL);
+
+            mockMvc.perform(post("/accounts/{id}/withdraw", accountId)
+                            .header("X-Idempotency-Key", idempotencyKey.toString())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"amount\": 50.00}"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.transactionId").exists())
+                    .andExpect(jsonPath("$.amount").value(50.00))
+                    .andExpect(jsonPath("$.type").value("WITHDRAWAL"));
         }
     }
 }

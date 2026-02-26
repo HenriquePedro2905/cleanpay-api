@@ -1,5 +1,8 @@
 package com.CleanPay.api.infrastructure.web.controller;
 
+import com.CleanPay.api.application.exception.IdempotencyConflictException;
+import com.CleanPay.api.application.service.IdempotencyService;
+import com.CleanPay.api.domain.enums.TransactionType;
 import com.CleanPay.api.application.usecase.TransferUseCases;
 import com.CleanPay.api.domain.enums.TransferStatus;
 import com.CleanPay.api.domain.exception.BusinessException;
@@ -23,6 +26,8 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -37,6 +42,9 @@ class TransferControllerTest {
 
     @MockitoBean
     private TransferUseCases transferUseCases;
+
+    @MockitoBean
+    private IdempotencyService idempotencyService;
 
     @MockitoBean
     private TransferWebMapper transferWebMapper;
@@ -181,6 +189,33 @@ class TransferControllerTest {
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.type").value("REGRA_NEGOCIO"))
                     .andExpect(jsonPath("$.message").value("Não é permitido transferir para a mesma conta."));
+        }
+
+        @Test
+        @DisplayName("Deve retornar 409 Conflict quando idempotency key já foi processada na transferência")
+        void shouldReturn409WhenIdempotencyKeyAlreadyProcessedForTransfer() throws Exception {
+            UUID sameId = UUID.randomUUID();
+            UUID idempotencyKey = UUID.randomUUID();
+            String originalResponse = "{\"id\":\"" + UUID.randomUUID() + "\",\"sourceAccountId\":\"" + sameId + "\",\"targetAccountId\":\"" + sameId + "\",\"amount\":100.00,\"status\":\"COMPLETED\",\"createdAt\":\"2024-01-01T10:00:00Z\"}";
+
+            when(transferWebMapper.toCommand(any())).thenReturn(
+                    new com.CleanPay.api.application.usecase.dto.TransferCommand(sameId, sameId, new BigDecimal("100.00")));
+            doThrow(new IdempotencyConflictException(new com.fasterxml.jackson.databind.ObjectMapper().readTree(originalResponse)))
+                    .when(idempotencyService).checkAndLock(idempotencyKey, TransactionType.DEPOSIT);
+
+            String requestBody = String.format(
+                    "{\"sourceAccountId\": \"%s\", \"targetAccountId\": \"%s\", \"amount\": 100.00}",
+                    sameId, sameId
+            );
+
+            mockMvc.perform(post("/transfer")
+                            .header("X-Idempotency-Key", idempotencyKey.toString())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(requestBody))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.id").exists())
+                    .andExpect(jsonPath("$.amount").value(100.00))
+                    .andExpect(jsonPath("$.status").value("COMPLETED"));
         }
     }
 }
