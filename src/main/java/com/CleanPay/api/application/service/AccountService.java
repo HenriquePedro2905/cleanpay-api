@@ -1,6 +1,8 @@
 package com.CleanPay.api.application.service;
 
 import com.CleanPay.api.application.usecase.AccountUseCases;
+import com.CleanPay.api.application.usecase.dto.DepositCommand;
+import com.CleanPay.api.application.usecase.dto.WithdrawCommand;
 import com.CleanPay.api.domain.enums.TransactionType;
 import com.CleanPay.api.domain.exception.BusinessException;
 import com.CleanPay.api.domain.exception.ResourceNotFoundException;
@@ -44,25 +46,25 @@ public class AccountService implements AccountUseCases {
 
     @Transactional
     @Override
-    public Transaction deposit(UUID id, BigDecimal amount) {
-        Account account = getAccountWithLock(id);
+    public Transaction deposit(DepositCommand command) {
+        Account account = getAccountWithLock(command.id());
 
-        account.credit(amount);
+        account.credit(command.amount());
         accountRepository.save(account);
 
-        return transactionService.register(account, amount, TransactionType.DEPOSIT, "Depósito");
+        return transactionService.register(account, command.amount(), TransactionType.DEPOSIT, "Depósito");
     }
 
     @Override
     @Transactional
-    public Transaction withdraw(UUID id, BigDecimal amount) {
-        Account account = getAccountWithLock(id);
+    public Transaction withdraw(WithdrawCommand command) {
+        Account account = getAccountWithLock(command.id());
 
-        account.debit(amount);
+        account.debit(command.amount());
 
         accountRepository.save(account);
 
-        return transactionService.register(account, amount, TransactionType.WITHDRAWAL, "Saque");
+        return transactionService.register(account, command.amount(), TransactionType.WITHDRAWAL, "Saque");
     }
 
     public Account getAccount(UUID id) {

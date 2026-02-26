@@ -6,6 +6,8 @@ import com.CleanPay.api.domain.exception.ResourceNotFoundException;
 import com.CleanPay.api.domain.model.Account;
 import com.CleanPay.api.domain.model.Transaction;
 import com.CleanPay.api.domain.repository.AccountRepository;
+import com.CleanPay.api.application.usecase.dto.DepositCommand;
+import com.CleanPay.api.application.usecase.dto.WithdrawCommand;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -201,7 +203,7 @@ class AccountServiceTest {
                             .description("Depósito")
                             .build());
 
-            Transaction result = accountService.deposit(accountId, amount);
+            Transaction result = accountService.deposit(new DepositCommand(accountId, amount, UUID.randomUUID()));
 
             assertNotNull(result);
             assertEquals(transactionId, result.getId());
@@ -234,7 +236,7 @@ class AccountServiceTest {
                             .description("Depósito")
                             .build());
 
-            Transaction result = accountService.deposit(accountId, amount);
+            Transaction result = accountService.deposit(new DepositCommand(accountId, amount, UUID.randomUUID()));
 
             assertEquals(0, new BigDecimal("350.50").compareTo(result.getBalanceAfter()));
         }
@@ -261,9 +263,9 @@ class AccountServiceTest {
                                 .build();
                     });
 
-            Transaction t1 = accountService.deposit(accountId, new BigDecimal("100.00"));
-            Transaction t2 = accountService.deposit(accountId, new BigDecimal("50.00"));
-            Transaction t3 = accountService.deposit(accountId, new BigDecimal("25.00"));
+            Transaction t1 = accountService.deposit(new DepositCommand(accountId, new BigDecimal("100.00"), UUID.randomUUID()));
+            Transaction t2 = accountService.deposit(new DepositCommand(accountId, new BigDecimal("50.00"), UUID.randomUUID()));
+            Transaction t3 = accountService.deposit(new DepositCommand(accountId, new BigDecimal("25.00"), UUID.randomUUID()));
 
             assertEquals(0, new BigDecimal("100.00").compareTo(t1.getBalanceAfter()));
             assertEquals(0, new BigDecimal("150.00").compareTo(t2.getBalanceAfter()));
@@ -282,7 +284,7 @@ class AccountServiceTest {
 
             assertThrows(
                     ResourceNotFoundException.class,
-                    () -> accountService.deposit(invalidId, new BigDecimal("100.00"))
+                    () -> accountService.deposit(new DepositCommand(invalidId, new BigDecimal("100.00"), UUID.randomUUID()))
             );
 
             verify(accountRepository, never()).save(any());
@@ -299,7 +301,7 @@ class AccountServiceTest {
 
             assertThrows(
                     BusinessException.class,
-                    () -> accountService.deposit(accountId, BigDecimal.ZERO)
+                    () -> accountService.deposit(new DepositCommand(accountId, BigDecimal.ZERO, UUID.randomUUID()))
             );
 
             verify(transactionService, never()).register(any(), any(), any(), any());
@@ -315,7 +317,7 @@ class AccountServiceTest {
 
             assertThrows(
                     BusinessException.class,
-                    () -> accountService.deposit(accountId, new BigDecimal("-50.00"))
+                    () -> accountService.deposit(new DepositCommand(accountId, new BigDecimal("-50.00"), UUID.randomUUID()))
             );
 
             verify(transactionService, never()).register(any(), any(), any(), any());
@@ -336,7 +338,7 @@ class AccountServiceTest {
 
             assertThrows(
                     BusinessException.class,
-                    () -> accountService.deposit(accountId, new BigDecimal("50.00"))
+                    () -> accountService.deposit(new DepositCommand(accountId, new BigDecimal("50.00"), UUID.randomUUID()))
             );
 
             verify(transactionService, never()).register(any(), any(), any(), any());
@@ -378,7 +380,7 @@ class AccountServiceTest {
                             .description("Saque")
                             .build());
 
-            Transaction result = accountService.withdraw(accountId, amount);
+            Transaction result = accountService.withdraw(new WithdrawCommand(accountId, amount));
 
             assertNotNull(result);
             assertEquals(transactionId, result.getId());
@@ -410,7 +412,7 @@ class AccountServiceTest {
                             .description("Saque")
                             .build());
 
-            Transaction result = accountService.withdraw(accountId, balance);
+            Transaction result = accountService.withdraw(new WithdrawCommand(accountId, balance));
 
             assertEquals(0, BigDecimal.ZERO.compareTo(result.getBalanceAfter()));
         }
@@ -437,9 +439,9 @@ class AccountServiceTest {
                                 .build();
                     });
 
-            Transaction t1 = accountService.withdraw(accountId, new BigDecimal("100.00"));
-            Transaction t2 = accountService.withdraw(accountId, new BigDecimal("150.00"));
-            Transaction t3 = accountService.withdraw(accountId, new BigDecimal("50.00"));
+            Transaction t1 = accountService.withdraw(new WithdrawCommand(accountId, new BigDecimal("100.00")));
+            Transaction t2 = accountService.withdraw(new WithdrawCommand(accountId, new BigDecimal("150.00")));
+            Transaction t3 = accountService.withdraw(new WithdrawCommand(accountId, new BigDecimal("50.00")));
 
             assertEquals(0, new BigDecimal("400.00").compareTo(t1.getBalanceAfter()));
             assertEquals(0, new BigDecimal("250.00").compareTo(t2.getBalanceAfter()));
@@ -458,7 +460,7 @@ class AccountServiceTest {
 
             assertThrows(
                     ResourceNotFoundException.class,
-                    () -> accountService.withdraw(invalidId, new BigDecimal("100.00"))
+                    () -> accountService.withdraw(new WithdrawCommand(invalidId, new BigDecimal("100.00")))
             );
 
             verify(accountRepository, never()).save(any());
@@ -475,7 +477,7 @@ class AccountServiceTest {
 
             assertThrows(
                     BusinessException.class,
-                    () -> accountService.withdraw(accountId, BigDecimal.ZERO)
+                    () -> accountService.withdraw(new WithdrawCommand(accountId, BigDecimal.ZERO))
             );
 
             verify(transactionService, never()).register(any(), any(), any(), any());
@@ -491,7 +493,7 @@ class AccountServiceTest {
 
             assertThrows(
                     BusinessException.class,
-                    () -> accountService.withdraw(accountId, new BigDecimal("-50.00"))
+                    () -> accountService.withdraw(new WithdrawCommand(accountId, new BigDecimal("-50.00")))
             );
 
             verify(transactionService, never()).register(any(), any(), any(), any());
@@ -512,7 +514,7 @@ class AccountServiceTest {
 
             assertThrows(
                     BusinessException.class,
-                    () -> accountService.withdraw(accountId, new BigDecimal("50.00"))
+                    () -> accountService.withdraw(new WithdrawCommand(accountId, new BigDecimal("50.00")))
             );
 
             verify(transactionService, never()).register(any(), any(), any(), any());
