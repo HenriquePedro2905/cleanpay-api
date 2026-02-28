@@ -2,16 +2,14 @@ package com.CleanPay.api.infrastructure.web.controller;
 
 import com.CleanPay.api.application.service.IdempotencyService;
 import com.CleanPay.api.application.usecase.AccountUseCases;
+import com.CleanPay.api.application.usecase.TransactionsUseCases;
+import com.CleanPay.api.application.usecase.dto.PageResponse;
 import com.CleanPay.api.domain.enums.TransactionType;
 import com.CleanPay.api.domain.model.Account;
 import com.CleanPay.api.domain.model.Transaction;
 import com.CleanPay.api.infrastructure.web.dto.*;
 import com.CleanPay.api.infrastructure.web.mapper.AccountWebMapper;
 import com.CleanPay.api.infrastructure.web.mapper.TransactionWebMapper;
-import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.*;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -19,8 +17,14 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.UUID;
 
 @RestController()
@@ -30,6 +34,7 @@ import java.util.UUID;
 public class AccountController {
 
     private final AccountUseCases accountUseCases;
+    private final TransactionsUseCases transactionsUseCases;
     private final AccountWebMapper accountWebMapper;
     private final TransactionWebMapper transactionWebMapper;
     private final IdempotencyService idempotencyService;
@@ -116,6 +121,32 @@ public class AccountController {
         TransactionResponse response = transactionWebMapper.toResponse(withdrawTransaction);
 
         idempotencyService.saveResult(idempotencyKey, response.transactionId(), response,201);
+
+        return response;
+    }
+
+    @Operation(summary = "Consultar extrato de transações", description = "Retorna o histórico paginado de transações da conta, com suporte a filtros de data.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Extrato retornado com sucesso",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = PageResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Parâmetros de busca inválidos",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @ApiResponse(responseCode = "404", description = "Conta não encontrada",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))
+    })
+    @GetMapping("/{id}/statements")
+    public PageResponse<TransactionResponse> getStatements(
+            @Parameter(description = "ID da conta", example = "123e4567-e89b-12d3-a456-426614174000") @PathVariable UUID id,
+            @Parameter(description = "Data inicial para filtro (ISO-8601)", example = "2023-01-01") @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @Parameter(description = "Data final para filtro (ISO-8601)", example = "2023-12-31") @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @Parameter(description = "Número da página (0-indexed)", example = "0") @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "Quantidade de itens por página", example = "25") @RequestParam(defaultValue = "25") int size
+            ) {
+
+        Page<Transaction> transactions = transactionsUseCases.getStatement(
+                transactionWebMapper.toStatementCommand(id, startDate, endDate, page, size));
+
+        PageResponse response = PageResponse.from(transactions.map(transactionWebMapper::toResponse));
 
         return response;
     }

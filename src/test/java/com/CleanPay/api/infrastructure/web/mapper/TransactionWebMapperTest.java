@@ -1,5 +1,8 @@
 package com.CleanPay.api.infrastructure.web.mapper;
 
+import com.CleanPay.api.application.usecase.dto.StatementCommand;
+import com.CleanPay.api.application.usecase.dto.DepositCommand;
+import com.CleanPay.api.application.usecase.dto.WithdrawCommand;
 import com.CleanPay.api.domain.enums.TransactionType;
 import com.CleanPay.api.domain.model.Transaction;
 import com.CleanPay.api.infrastructure.web.dto.DepositRequest;
@@ -31,7 +34,7 @@ class TransactionWebMapperTest {
             BigDecimal amount = new BigDecimal("150.75");
             DepositRequest request = new DepositRequest(amount);
 
-            com.CleanPay.api.application.usecase.dto.DepositCommand result = mapper.toDepositCommand(id, request, idempotencyKey);
+            DepositCommand result = mapper.toDepositCommand(id, request, idempotencyKey);
 
             assertEquals(id, result.id());
             assertEquals(amount, result.amount());
@@ -50,7 +53,7 @@ class TransactionWebMapperTest {
             BigDecimal amount = new BigDecimal("250.00");
             WithdrawRequest request = new WithdrawRequest(amount);
 
-            com.CleanPay.api.application.usecase.dto.WithdrawCommand result = mapper.toWithDrawCommand(id, request);
+            WithdrawCommand result = mapper.toWithDrawCommand(id, request);
 
             assertEquals(id, result.id());
             assertEquals(amount, result.amount());
@@ -119,5 +122,43 @@ class TransactionWebMapperTest {
             assertEquals(createdAt, result.createdAt());
         }
     }
-}
 
+    @Nested
+    @DisplayName("toStatementCommand — Parameters para StatementCommand")
+    class ToStatementCommand {
+
+        @Test
+        @DisplayName("Deve mapear corretamente com todos os parâmetros presentes")
+        void shouldMapToStatementCommandCorrectlyWithAllParameters() {
+            UUID id = UUID.randomUUID();
+            java.time.LocalDate startDate = java.time.LocalDate.of(2023, 1, 1);
+            java.time.LocalDate endDate = java.time.LocalDate.of(2023, 12, 31);
+            int page = 0;
+            int size = 10;
+
+            StatementCommand result = mapper.toStatementCommand(id, startDate, endDate, page, size);
+
+            assertEquals(id, result.accountId());
+            assertEquals(java.time.OffsetDateTime.parse("2023-01-01T00:00:00Z"), result.startDate());
+            assertEquals(java.time.OffsetDateTime.parse("2023-12-31T23:59:59.999999999Z"), result.endDate());
+            assertEquals(page, result.pageable().getPageNumber());
+            assertEquals(size, result.pageable().getPageSize());
+        }
+
+        @Test
+        @DisplayName("Deve mapear corretamente quando as datas são nulas")
+        void shouldMapToStatementCommandCorrectlyWithNullDates() {
+            UUID id = UUID.randomUUID();
+            int page = 1;
+            int size = 50;
+
+            StatementCommand result = mapper.toStatementCommand(id, null, null, page, size);
+
+            assertEquals(id, result.accountId());
+            assertNull(result.startDate());
+            assertNull(result.endDate());
+            assertEquals(page, result.pageable().getPageNumber());
+            assertEquals(size, result.pageable().getPageSize());
+        }
+    }
+}

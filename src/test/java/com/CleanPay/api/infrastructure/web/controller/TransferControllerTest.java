@@ -2,8 +2,9 @@ package com.CleanPay.api.infrastructure.web.controller;
 
 import com.CleanPay.api.application.exception.IdempotencyConflictException;
 import com.CleanPay.api.application.service.IdempotencyService;
-import com.CleanPay.api.domain.enums.TransactionType;
 import com.CleanPay.api.application.usecase.TransferUseCases;
+import com.CleanPay.api.application.usecase.dto.TransferCommand;
+import com.CleanPay.api.domain.enums.TransactionType;
 import com.CleanPay.api.domain.enums.TransferStatus;
 import com.CleanPay.api.domain.exception.BusinessException;
 import com.CleanPay.api.domain.exception.ResourceNotFoundException;
@@ -26,7 +27,6 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -76,7 +76,7 @@ class TransferControllerTest {
             );
 
             when(transferWebMapper.toCommand(any())).thenReturn(
-                    new com.CleanPay.api.application.usecase.dto.TransferCommand(sourceId, targetId, amount));
+                    new TransferCommand(sourceId, targetId, amount));
             when(transferUseCases.create(any())).thenReturn(transfer);
             when(transferWebMapper.toResponse(transfer)).thenReturn(response);
 
@@ -103,7 +103,7 @@ class TransferControllerTest {
             UUID targetId = UUID.randomUUID();
 
             when(transferWebMapper.toCommand(any())).thenReturn(
-                    new com.CleanPay.api.application.usecase.dto.TransferCommand(sourceId, targetId, new BigDecimal("100.00")));
+                    new TransferCommand(sourceId, targetId, new BigDecimal("100.00")));
             when(transferUseCases.create(any()))
                     .thenThrow(new ResourceNotFoundException("Conta"));
 
@@ -127,7 +127,7 @@ class TransferControllerTest {
             UUID targetId = UUID.randomUUID();
 
             when(transferWebMapper.toCommand(any())).thenReturn(
-                    new com.CleanPay.api.application.usecase.dto.TransferCommand(sourceId, targetId, new BigDecimal("1000.00")));
+                    new TransferCommand(sourceId, targetId, new BigDecimal("1000.00")));
             when(transferUseCases.create(any()))
                     .thenThrow(new BusinessException("Saldo Insuficente para realizar a operação"));
 
@@ -151,7 +151,7 @@ class TransferControllerTest {
             UUID targetId = UUID.randomUUID();
 
             when(transferWebMapper.toCommand(any())).thenReturn(
-                    new com.CleanPay.api.application.usecase.dto.TransferCommand(sourceId, targetId, new BigDecimal("100.00")));
+                    new TransferCommand(sourceId, targetId, new BigDecimal("100.00")));
             when(transferUseCases.create(any()))
                     .thenThrow(new BusinessException("A conta está bloqueada ou inativa."));
 
@@ -174,7 +174,7 @@ class TransferControllerTest {
             UUID sameId = UUID.randomUUID();
 
             when(transferWebMapper.toCommand(any())).thenReturn(
-                    new com.CleanPay.api.application.usecase.dto.TransferCommand(sameId, sameId, new BigDecimal("100.00")));
+                    new TransferCommand(sameId, sameId, new BigDecimal("100.00")));
             when(transferUseCases.create(any()))
                     .thenThrow(new BusinessException("Não é permitido transferir para a mesma conta."));
 
@@ -199,7 +199,7 @@ class TransferControllerTest {
             String originalResponse = "{\"id\":\"" + UUID.randomUUID() + "\",\"sourceAccountId\":\"" + sameId + "\",\"targetAccountId\":\"" + sameId + "\",\"amount\":100.00,\"status\":\"COMPLETED\",\"createdAt\":\"2024-01-01T10:00:00Z\"}";
 
             when(transferWebMapper.toCommand(any())).thenReturn(
-                    new com.CleanPay.api.application.usecase.dto.TransferCommand(sameId, sameId, new BigDecimal("100.00")));
+                    new TransferCommand(sameId, sameId, new BigDecimal("100.00")));
             doThrow(new IdempotencyConflictException(new com.fasterxml.jackson.databind.ObjectMapper().readTree(originalResponse)))
                     .when(idempotencyService).checkAndLock(idempotencyKey, TransactionType.DEPOSIT);
 

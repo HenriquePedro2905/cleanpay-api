@@ -26,8 +26,9 @@ public class BeanConfiguration {
     }
 
     @Bean
-    public TransactionService transactionService(TransactionRepository transactionService){
-        return new TransactionService(transactionService);
+    public TransactionService transactionService(TransactionRepository transactionRepository,
+                                                 AccountRepository accountRepository){
+        return new TransactionService(transactionRepository, accountRepository);
     }
 
     @Bean

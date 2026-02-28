@@ -48,5 +48,10 @@ public class AccountPersistenceAdapter implements AccountRepository {
         return saved.stream().map(mapper::toDomain).toList();
     }
 
+    @Override
+    public boolean existByid(UUID id) {
+        return springDataRepository.existsById(id);
+    }
+
 
 }

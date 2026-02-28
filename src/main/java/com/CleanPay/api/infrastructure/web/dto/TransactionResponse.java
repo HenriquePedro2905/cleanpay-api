@@ -10,6 +10,7 @@ public record TransactionResponse (
         UUID transactionId,
         BigDecimal amount,
         BigDecimal balanceAfter,
-        TransactionType type, // DEPOSIT ou WITHDRAWAL
+        TransactionType type,
+        String description,
         OffsetDateTime createdAt
 ){}

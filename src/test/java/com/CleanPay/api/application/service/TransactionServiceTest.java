@@ -3,7 +3,11 @@ package com.CleanPay.api.application.service;
 import com.CleanPay.api.domain.enums.TransactionType;
 import com.CleanPay.api.domain.model.Account;
 import com.CleanPay.api.domain.model.Transaction;
+import com.CleanPay.api.domain.repository.AccountRepository;
 import com.CleanPay.api.domain.repository.TransactionRepository;
+import com.CleanPay.api.application.usecase.dto.StatementCommand;
+import com.CleanPay.api.domain.exception.ResourceNotFoundException;
+import com.CleanPay.api.domain.exception.BusinessException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -25,6 +29,9 @@ class TransactionServiceTest {
 
     @Mock
     private TransactionRepository transactionRepository;
+
+    @Mock
+    private AccountRepository accountRepository;
 
     @InjectMocks
     private TransactionService transactionService;
@@ -155,6 +162,90 @@ class TransactionServiceTest {
             assertEquals(TransactionType.WITHDRAWAL, saved.getType());
             assertEquals(0, new BigDecimal("200.00").compareTo(saved.getAmount()));
             assertEquals(0, new BigDecimal("400.00").compareTo(saved.getBalanceAfter()));
+        }
+    }
+
+    @Nested
+    @DisplayName("getStatement — Consultar Extrato (Issue 06)")
+    class GetStatement {
+
+        @Test
+        @DisplayName("Deve retornar lista paginada ordenada por data decrescente quando a conta existe")
+        void shouldReturnPaginatedTransactionsWhenAccountExists() {
+            UUID accountId = UUID.randomUUID();
+            StatementCommand command = new StatementCommand(
+                    accountId, null, null, org.springframework.data.domain.PageRequest.of(0, 25)
+            );
+
+            org.springframework.data.domain.Page<Transaction> mockedPage = mock(org.springframework.data.domain.Page.class);
+
+            when(accountRepository.existByid(accountId)).thenReturn(true);
+            when(transactionRepository.findByFilters(accountId, null, null, command.pageable())).thenReturn(mockedPage);
+
+            org.springframework.data.domain.Page<Transaction> result = transactionService.getStatement(command);
+
+            assertEquals(mockedPage, result);
+            verify(accountRepository, times(1)).existByid(accountId);
+            verify(transactionRepository, times(1)).findByFilters(accountId, null, null, command.pageable());
+        }
+
+        @Test
+        @DisplayName("Deve lançar ResourceNotFoundException quando a conta não existir")
+        void shouldThrowResourceNotFoundExceptionWhenAccountDoesNotExist() {
+            UUID accountId = UUID.randomUUID();
+            StatementCommand command = new StatementCommand(
+                    accountId, null, null, org.springframework.data.domain.PageRequest.of(0, 25)
+            );
+
+            when(accountRepository.existByid(accountId)).thenReturn(false);
+
+            ResourceNotFoundException exception = assertThrows(
+                    ResourceNotFoundException.class,
+                    () -> transactionService.getStatement(command)
+            );
+
+            assertEquals("Conta Não encontrada", exception.getMessage());
+            verify(transactionRepository, never()).findByFilters(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Deve lançar BusinessException quando a data de início for posterior à data de fim")
+        void shouldThrowBusinessExceptionWhenStartDateIsAfterEndDate() {
+            UUID accountId = UUID.randomUUID();
+            java.time.OffsetDateTime startDate = java.time.OffsetDateTime.parse("2024-01-01T00:00:00Z");
+            java.time.OffsetDateTime endDate = java.time.OffsetDateTime.parse("2023-12-31T23:59:59Z");
+            StatementCommand command = new StatementCommand(
+                    accountId, startDate, endDate, org.springframework.data.domain.PageRequest.of(0, 25)
+            );
+
+            when(accountRepository.existByid(accountId)).thenReturn(true);
+
+            BusinessException exception = assertThrows(
+                    BusinessException.class,
+                    () -> transactionService.getStatement(command)
+            );
+
+            assertEquals("A data de início não pode ser posterior à data de fim.", exception.getMessage());
+            verify(transactionRepository, never()).findByFilters(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("Deve retornar página vazia quando a conta não possui transações")
+        void shouldReturnEmptyPageWhenNoTransactionsExist() {
+            UUID accountId = UUID.randomUUID();
+            StatementCommand command = new StatementCommand(
+                    accountId, null, null, org.springframework.data.domain.PageRequest.of(0, 25)
+            );
+
+            org.springframework.data.domain.Page<Transaction> emptyPage = org.springframework.data.domain.Page.empty();
+
+            when(accountRepository.existByid(accountId)).thenReturn(true);
+            when(transactionRepository.findByFilters(accountId, null, null, command.pageable())).thenReturn(emptyPage);
+
+            org.springframework.data.domain.Page<Transaction> result = transactionService.getStatement(command);
+
+            assertTrue(result.isEmpty());
+            assertEquals(0, result.getTotalElements());
         }
     }
 }

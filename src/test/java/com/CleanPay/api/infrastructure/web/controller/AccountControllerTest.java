@@ -2,6 +2,8 @@ package com.CleanPay.api.infrastructure.web.controller;
 
 import com.CleanPay.api.application.exception.IdempotencyConflictException;
 import com.CleanPay.api.application.usecase.AccountUseCases;
+import com.CleanPay.api.application.usecase.TransactionsUseCases;
+import com.CleanPay.api.application.usecase.dto.StatementCommand;
 import com.CleanPay.api.domain.enums.TransactionType;
 import com.CleanPay.api.domain.exception.BusinessException;
 import com.CleanPay.api.domain.exception.ResourceNotFoundException;
@@ -50,6 +52,9 @@ class AccountControllerTest {
 
     @MockitoBean
     private AccountUseCases accountUseCases;
+
+    @MockitoBean
+    private TransactionsUseCases transactionsUseCases;
 
     @MockitoBean
     private AccountWebMapper mapper;
@@ -152,7 +157,7 @@ class AccountControllerTest {
                     .build();
 
             TransactionResponse response = new TransactionResponse(
-                    transactionId, amount, balanceAfter, TransactionType.DEPOSIT, createdAt
+                    transactionId, amount, balanceAfter, TransactionType.DEPOSIT, "Deposited", createdAt
             );
 
             DepositCommand command = new DepositCommand(accountId, amount, UUID.randomUUID());
@@ -270,7 +275,7 @@ class AccountControllerTest {
                     .build();
 
             TransactionResponse response = new TransactionResponse(
-                    transactionId, amount, balanceAfter, TransactionType.WITHDRAWAL, createdAt
+                    transactionId, amount, balanceAfter, TransactionType.WITHDRAWAL, "Withdrawn", createdAt
             );
 
             WithdrawCommand command = new WithdrawCommand(accountId, amount);
@@ -362,6 +367,192 @@ class AccountControllerTest {
                     .andExpect(jsonPath("$.transactionId").exists())
                     .andExpect(jsonPath("$.amount").value(50.00))
                     .andExpect(jsonPath("$.type").value("WITHDRAWAL"));
+        }
+    }
+
+    @Nested
+    @DisplayName("GET /accounts/{id}/statements")
+    class GetStatements {
+
+        @Test
+        @DisplayName("Deve retornar 200 OK com extrato paginado para conta existente (Scenario 1)")
+        void shouldReturn200AndPaginatedStatementsWhenAccountExists() throws Exception {
+            UUID accountId = UUID.randomUUID();
+            UUID transactionId = UUID.randomUUID();
+            BigDecimal amount = new BigDecimal("100.00");
+            BigDecimal balanceAfter = new BigDecimal("100.00");
+            OffsetDateTime createdAt = OffsetDateTime.now();
+
+            Transaction transaction = Transaction.builder()
+                    .id(transactionId)
+                    .accountId(accountId)
+                    .type(TransactionType.DEPOSIT)
+                    .amount(amount)
+                    .balanceAfter(balanceAfter)
+                    .createdAt(createdAt)
+                    .build();
+
+            TransactionResponse responseItem = new TransactionResponse(
+                    transactionId, amount, balanceAfter, TransactionType.DEPOSIT, "Deposited", createdAt
+            );
+
+            org.springframework.data.domain.Page<Transaction> pageResponse = new org.springframework.data.domain.PageImpl<>(
+                    java.util.List.of(transaction)
+            );
+
+            StatementCommand command = new StatementCommand(
+                    accountId, null, null, org.springframework.data.domain.PageRequest.of(0, 25)
+            );
+
+            when(transactionWebMapper.toStatementCommand(eq(accountId), any(), any(), eq(0), eq(25))).thenReturn(command);
+            when(transactionsUseCases.getStatement(command)).thenReturn(pageResponse);
+            when(transactionWebMapper.toResponse(transaction)).thenReturn(responseItem);
+
+            mockMvc.perform(get("/accounts/{id}/statements", accountId)
+                            .param("page", "0")
+                            .param("size", "25"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].transactionId").value(transactionId.toString()))
+                    .andExpect(jsonPath("$.page").value(0))
+                    .andExpect(jsonPath("$.totalPages").value(1))
+                    .andExpect(jsonPath("$.totalItems").value(1));
+        }
+
+        @Test
+        @DisplayName("Deve retornar 200 OK com statements filtrados por data (Scenario 2)")
+        void shouldReturn200AndStatementsFilteredByDate() throws Exception {
+            UUID accountId = UUID.randomUUID();
+            String startDateStr = "2023-01-01";
+            String endDateStr = "2023-12-31";
+
+            org.springframework.data.domain.Page<Transaction> pageResponse = new org.springframework.data.domain.PageImpl<>(java.util.Collections.emptyList());
+            StatementCommand command = new StatementCommand(
+                    accountId, java.time.OffsetDateTime.parse("2023-01-01T00:00:00Z"), java.time.OffsetDateTime.parse("2023-12-31T23:59:59.999999999Z"), org.springframework.data.domain.PageRequest.of(0, 25)
+            );
+
+            when(transactionWebMapper.toStatementCommand(eq(accountId), eq(java.time.LocalDate.parse(startDateStr)), eq(java.time.LocalDate.parse(endDateStr)), eq(0), eq(25))).thenReturn(command);
+            when(transactionsUseCases.getStatement(command)).thenReturn(pageResponse);
+
+            mockMvc.perform(get("/accounts/{id}/statements", accountId)
+                            .param("startDate", startDateStr)
+                            .param("endDate", endDateStr))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data").isEmpty());
+        }
+
+        @Test
+        @DisplayName("Deve retornar 200 OK com metadados corretos de paginacao (Scenario 3 e 4)")
+        void shouldReturn200WithCorrectPaginationMetadata() throws Exception {
+            UUID accountId = UUID.randomUUID();
+            org.springframework.data.domain.Page<Transaction> pageResponse = new org.springframework.data.domain.PageImpl<>(java.util.Collections.emptyList(), org.springframework.data.domain.PageRequest.of(1, 5), 12);
+            StatementCommand command = new StatementCommand(
+                    accountId, null, null, org.springframework.data.domain.PageRequest.of(1, 5)
+            );
+
+            when(transactionWebMapper.toStatementCommand(eq(accountId), any(), any(), eq(1), eq(5))).thenReturn(command);
+            when(transactionsUseCases.getStatement(command)).thenReturn(pageResponse);
+
+            mockMvc.perform(get("/accounts/{id}/statements", accountId)
+                            .param("page", "1")
+                            .param("size", "5"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.page").value(1))
+                    .andExpect(jsonPath("$.totalPages").value(3))
+                    .andExpect(jsonPath("$.totalItems").value(12));
+        }
+
+        @Test
+        @DisplayName("Deve retornar 200 OK e lista vazia para conta sem transacoes (Scenario 5)")
+        void shouldReturn200AndEmptyListWhenAccountHasNoTransactions() throws Exception {
+            UUID accountId = UUID.randomUUID();
+            org.springframework.data.domain.Page<Transaction> pageResponse = new org.springframework.data.domain.PageImpl<>(java.util.Collections.emptyList());
+            StatementCommand command = new StatementCommand(
+                    accountId, null, null, org.springframework.data.domain.PageRequest.of(0, 25)
+            );
+
+            when(transactionWebMapper.toStatementCommand(eq(accountId), any(), any(), eq(0), eq(25))).thenReturn(command);
+            when(transactionsUseCases.getStatement(command)).thenReturn(pageResponse);
+
+            mockMvc.perform(get("/accounts/{id}/statements", accountId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data").isEmpty())
+                    .andExpect(jsonPath("$.totalItems").value(0))
+                    .andExpect(jsonPath("$.totalPages").value(1));
+        }
+
+        @Test
+        @DisplayName("Deve retornar 404 Not Found para conta inexistente (Error Scenario 1)")
+        void shouldReturn404WhenAccountDoesNotExist() throws Exception {
+            UUID invalidId = UUID.randomUUID();
+            StatementCommand command = new StatementCommand(
+                    invalidId, null, null, org.springframework.data.domain.PageRequest.of(0, 25)
+            );
+
+            when(transactionWebMapper.toStatementCommand(eq(invalidId), any(), any(), eq(0), eq(25))).thenReturn(command);
+            when(transactionsUseCases.getStatement(command)).thenThrow(new ResourceNotFoundException("Conta"));
+
+            mockMvc.perform(get("/accounts/{id}/statements", invalidId))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.type").value("RECURSO_NAO_ENCONTRADO"))
+                    .andExpect(jsonPath("$.message").value("Conta Não encontrada"));
+        }
+
+        @Test
+        @DisplayName("Deve retornar 422 Unprocessable Entity quando startDate é posterior a endDate (Error Scenario 2)")
+        void shouldReturn422WhenStartDateIsAfterEndDate() throws Exception {
+            UUID accountId = UUID.randomUUID();
+            String startDateStr = "2023-12-31";
+            String endDateStr = "2023-01-01";
+
+            StatementCommand command = new StatementCommand(
+                    accountId, java.time.OffsetDateTime.parse("2023-12-31T00:00:00Z"), java.time.OffsetDateTime.parse("2023-01-01T23:59:59.999999999Z"), org.springframework.data.domain.PageRequest.of(0, 25)
+            );
+
+            when(transactionWebMapper.toStatementCommand(eq(accountId), eq(java.time.LocalDate.parse(startDateStr)), eq(java.time.LocalDate.parse(endDateStr)), eq(0), eq(25))).thenReturn(command);
+            when(transactionsUseCases.getStatement(command)).thenThrow(new BusinessException("A data de início não pode ser posterior à data de fim."));
+
+            mockMvc.perform(get("/accounts/{id}/statements", accountId)
+                            .param("startDate", startDateStr)
+                            .param("endDate", endDateStr))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.type").value("REGRA_NEGOCIO"))
+                    .andExpect(jsonPath("$.message").value("A data de início não pode ser posterior à data de fim."));
+        }
+
+        @Test
+        @DisplayName("Deve retornar 422 Unprocessable Entity quando page é negativo (Error Scenario 3)")
+        void shouldReturn422WhenPageIsNegative() throws Exception {
+            UUID accountId = UUID.randomUUID();
+            StatementCommand command = new StatementCommand(
+                    accountId, null, null, org.springframework.data.domain.PageRequest.of(0, 25) // mock is simplified here
+            );
+
+            when(transactionWebMapper.toStatementCommand(eq(accountId), any(), any(), eq(-1), eq(25))).thenReturn(command);
+            when(transactionsUseCases.getStatement(command)).thenThrow(new BusinessException("O número da página não pode ser negativo."));
+
+            mockMvc.perform(get("/accounts/{id}/statements", accountId)
+                            .param("page", "-1"))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.type").value("REGRA_NEGOCIO"))
+                    .andExpect(jsonPath("$.message").value("O número da página não pode ser negativo."));
+        }
+
+        @Test
+        @DisplayName("Deve retornar 422 Unprocessable Entity quando size é zero ou negativo (Error Scenario 4)")
+        void shouldReturn422WhenSizeIsZeroOrNegative() throws Exception {
+            UUID accountId = UUID.randomUUID();
+            StatementCommand command = new StatementCommand(
+                    accountId, null, null, org.springframework.data.domain.PageRequest.of(0, 1) // mock is simplified here
+            );
+
+            when(transactionWebMapper.toStatementCommand(eq(accountId), any(), any(), eq(0), eq(0))).thenReturn(command);
+            when(transactionsUseCases.getStatement(command)).thenThrow(new BusinessException("O tamanho da página deve ser maior que zero."));
+
+            mockMvc.perform(get("/accounts/{id}/statements", accountId)
+                            .param("size", "0"))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.type").value("REGRA_NEGOCIO"))
+                    .andExpect(jsonPath("$.message").value("O tamanho da página deve ser maior que zero."));
         }
     }
 }

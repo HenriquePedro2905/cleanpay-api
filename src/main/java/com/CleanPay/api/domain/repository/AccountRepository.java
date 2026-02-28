@@ -11,4 +11,5 @@ public interface AccountRepository {
     Optional<Account> findById(UUID id);
     Optional<Account> findByIdWithLock(UUID id);
     List<Account> saveAll(List<Account> accounts);
+    boolean existByid(UUID id);
 }

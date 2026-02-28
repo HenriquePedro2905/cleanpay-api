@@ -72,6 +72,7 @@ public class AccountService implements AccountUseCases {
                 .orElseThrow(() -> new ResourceNotFoundException("Conta"));
     }
 
+
     public Account getAccountWithLock(UUID id) {
         return accountRepository.findByIdWithLock(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Conta"));
