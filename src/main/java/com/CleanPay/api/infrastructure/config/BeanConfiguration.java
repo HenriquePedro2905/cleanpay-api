@@ -27,8 +27,9 @@ public class BeanConfiguration {
 
     @Bean
     public TransactionService transactionService(TransactionRepository transactionRepository,
-                                                 AccountRepository accountRepository){
-        return new TransactionService(transactionRepository, accountRepository);
+                                                 AccountRepository accountRepository,
+                                                 TransferRepository transferRepository){
+        return new TransactionService(transactionRepository, accountRepository, transferRepository);
     }
 
     @Bean
@@ -36,7 +37,7 @@ public class BeanConfiguration {
                            TransactionService transactionService,
                            TransferRepository transferRepository,
                            AccountRepository accountRepository) {
-        return new TransferService(accountService, transactionService, transferRepository, accountRepository);
+        return new TransferService(transactionService, transferRepository, accountRepository);
     }
 
     @Bean

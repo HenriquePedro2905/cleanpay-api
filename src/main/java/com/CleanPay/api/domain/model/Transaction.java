@@ -17,6 +17,7 @@ public class Transaction {
     private final BigDecimal amount;
     private final BigDecimal balanceAfter;
     private final UUID transferId;
+    private final UUID reversedTransactionId;
     private final String description;
     private final OffsetDateTime createdAt;
 }

@@ -36,6 +36,9 @@ public class TransactionJpaEntity {
     @Column(name = "transfer_id")
     private UUID transferId;
 
+    @Column(name = "reversed_transaction_id")
+    private UUID reversedTransactionId;
+
     @Column(length = 500)
     private String description;
 

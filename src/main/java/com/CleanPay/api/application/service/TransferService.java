@@ -5,29 +5,26 @@ import com.CleanPay.api.application.usecase.dto.TransferCommand;
 import com.CleanPay.api.domain.enums.TransactionType;
 import com.CleanPay.api.domain.enums.TransferStatus;
 import com.CleanPay.api.domain.exception.BusinessException;
+import com.CleanPay.api.domain.exception.ResourceNotFoundException;
 import com.CleanPay.api.domain.model.Account;
 import com.CleanPay.api.domain.model.Transfer;
 import com.CleanPay.api.domain.repository.AccountRepository;
 import com.CleanPay.api.domain.repository.TransferRepository;
 import jakarta.transaction.Transactional;
 
-import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
 public class TransferService implements TransferUseCases {
 
-    private final AccountService accountService;
     private final TransactionService transactionService;
     private final TransferRepository transferRepository;
     private final AccountRepository accountRepository;
 
-    public TransferService(AccountService accountService,
-                           TransactionService transactionService,
+    public TransferService(TransactionService transactionService,
                            TransferRepository transferRepository,
                            AccountRepository accountRepository) {
-        this.accountService = accountService;
         this.transactionService = transactionService;
         this.transferRepository = transferRepository;
         this.accountRepository = accountRepository;
@@ -47,8 +44,8 @@ public class TransferService implements TransferUseCases {
         UUID secondId = firstId.equals(command.sourceId()) ?
                 command.targetId() : command.sourceId();
 
-        Account firstAccount = accountService.getAccountWithLock(firstId);
-        Account secondAccount = accountService.getAccountWithLock(secondId);
+        Account firstAccount = getAccountWithLock(firstId);
+        Account secondAccount = getAccountWithLock(secondId);
 
         Account source = firstAccount.getId().equals(command.sourceId())
                 ? firstAccount : secondAccount;
@@ -71,7 +68,7 @@ public class TransferService implements TransferUseCases {
         accountRepository.saveAll(List.of(source, target));
         transferRepository.save(transfer);
 
-        transactionService.register(
+        transactionService.registerWithTransfer(
                 source,
                 command.amount(),
                 TransactionType.TRANSFER_OUT,
@@ -79,7 +76,7 @@ public class TransferService implements TransferUseCases {
                 transfer.getId()
         );
 
-        transactionService.register(
+        transactionService.registerWithTransfer(
                 target,
                 command.amount(),
                 TransactionType.TRANSFER_IN,
@@ -89,5 +86,10 @@ public class TransferService implements TransferUseCases {
 
 
         return transfer;
+    }
+
+    private Account getAccountWithLock(UUID id) {
+        return accountRepository.findByIdWithLock(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Conta"));
     }
 }

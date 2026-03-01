@@ -9,7 +9,7 @@ import com.CleanPay.api.domain.exception.ResourceNotFoundException;
 import com.CleanPay.api.domain.model.Account;
 import com.CleanPay.api.domain.model.Transaction;
 import com.CleanPay.api.domain.repository.AccountRepository;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -67,13 +67,13 @@ public class AccountService implements AccountUseCases {
         return transactionService.register(account, command.amount(), TransactionType.WITHDRAWAL, "Saque");
     }
 
-    public Account getAccount(UUID id) {
+    private Account getAccount(UUID id) {
         return accountRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Conta"));
     }
 
 
-    public Account getAccountWithLock(UUID id) {
+    private Account getAccountWithLock(UUID id) {
         return accountRepository.findByIdWithLock(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Conta"));
     }

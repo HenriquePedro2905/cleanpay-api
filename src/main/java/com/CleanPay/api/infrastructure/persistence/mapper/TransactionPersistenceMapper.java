@@ -18,6 +18,7 @@ public class TransactionPersistenceMapper {
                 .amount(jpaEntity.getAmount())
                 .balanceAfter(jpaEntity.getBalanceAfter())
                 .transferId(jpaEntity.getTransferId())
+                .reversedTransactionId(jpaEntity.getReversedTransactionId())
                 .description(jpaEntity.getDescription())
                 .createdAt(jpaEntity.getCreatedAt())
                 .build();
@@ -35,6 +36,7 @@ public class TransactionPersistenceMapper {
                 .amount(transaction.getAmount())
                 .balanceAfter(transaction.getBalanceAfter())
                 .transferId(transaction.getTransferId())
+                .reversedTransactionId(transaction.getReversedTransactionId())
                 .description(transaction.getDescription())
                 .createdAt(transaction.getCreatedAt())
                 .build();

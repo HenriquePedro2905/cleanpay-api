@@ -8,6 +8,9 @@ import com.CleanPay.api.infrastructure.persistence.repository.SpringDataTransfer
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.Optional;
+import java.util.UUID;
+
 @Component
 @RequiredArgsConstructor
 public class TransferPersistenceAdapter implements TransferRepository {
@@ -22,5 +25,10 @@ public class TransferPersistenceAdapter implements TransferRepository {
         TransferJpaEntity savedEntity = springDataRepository.save(transferJpaEntity);
 
         return mapper.toDomain(savedEntity);
+    }
+
+    @Override
+    public Optional<Transfer> findById(UUID id) {
+        return springDataRepository.findById(id).map(mapper::toDomain);
     }
 }

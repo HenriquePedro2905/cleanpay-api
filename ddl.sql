@@ -1,8 +1,3 @@
--- ============================================================
--- StarWallet — DDL PostgreSQL (3FN)
--- ============================================================
-
--- Extensão para geração automática de UUID v4
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- 1. Conta (Account)
@@ -14,12 +9,11 @@ CREATE TABLE account (
     status          VARCHAR(20)     NOT NULL DEFAULT 'ACTIVE'
         CONSTRAINT ck_account_status CHECK (status IN ('ACTIVE', 'BLOCKED')),
     created_at      TIMESTAMPTZ     NOT NULL DEFAULT NOW(),
-    updated_at      TIMESTAMPTZ     DEFAULT NOW()
+    updated_at      TIMESTAMPTZ     
 );
 
 CREATE INDEX idx_account_status ON account (status);
 
--- 2. Transação (Transaction / Ledger)
 CREATE TABLE transaction (
     id                  UUID            PRIMARY KEY DEFAULT gen_random_uuid(),
     account_id          UUID            NOT NULL
@@ -30,8 +24,10 @@ CREATE TABLE transaction (
         CONSTRAINT ck_transaction_amount_positive CHECK (amount > 0),
     balance_after       NUMERIC(15,2)   NOT NULL,
     transfer_id         UUID,                       -- FK adicionada após criação da tabela transfer
+    reversed_transaction_id UUID,                    -- Transação original que está sendo estornada
     description         VARCHAR(500),
-    created_at          TIMESTAMPTZ     NOT NULL DEFAULT NOW()
+    created_at          TIMESTAMPTZ     NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_transaction_reversed UNIQUE (reversed_transaction_id)
 );
 
 CREATE INDEX idx_transaction_account_id   ON transaction (account_id);
@@ -61,17 +57,22 @@ ALTER TABLE transaction
     ADD CONSTRAINT fk_transaction_transfer
     FOREIGN KEY (transfer_id) REFERENCES transfer (id);
 
+ALTER TABLE transaction
+    ADD CONSTRAINT fk_transaction_reversed
+    FOREIGN KEY (reversed_transaction_id) REFERENCES transaction (id);
+
+
 -- 4. Idempotência (Idempotency Key)
 CREATE TABLE idempotency_key (
     id                  UUID            PRIMARY KEY DEFAULT gen_random_uuid(),
     key                 UUID            NOT NULL,
-    operation           VARCHAR(30)     NOT NULL
-        CONSTRAINT ck_idempotency_operation CHECK (operation IN ('DEPOSIT', 'WITHDRAWAL', 'TRANSFER')),
-    resource_id         UUID            NOT NULL,   -- ID da transaction ou transfer resultante
-    response_status     SMALLINT        NOT NULL,   -- HTTP status code retornado
+    transaction          VARCHAR(30)     NOT NULL
+        CONSTRAINT ck_idempotency_operation CHECK (transaction IN ('DEPOSIT', 'WITHDRAWAL', 'TRANSFER')),
+    resource_id         UUID,               -- ID da transaction ou transfer resultante
+    response_status     INTEGER,   -- HTTP status code retornado
     response_body       JSONB,                      -- corpo da resposta original
     created_at          TIMESTAMPTZ     NOT NULL DEFAULT NOW(),
-    CONSTRAINT uq_idempotency_key UNIQUE (key, operation)
+    CONSTRAINT uq_idempotency_key UNIQUE (key, transaction)
 );
 
 CREATE INDEX idx_idempotency_key ON idempotency_key (key);

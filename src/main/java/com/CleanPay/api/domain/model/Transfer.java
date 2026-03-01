@@ -1,6 +1,7 @@
 package com.CleanPay.api.domain.model;
 
 import com.CleanPay.api.domain.enums.TransferStatus;
+import com.CleanPay.api.domain.exception.BusinessException;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -17,6 +18,13 @@ public class Transfer {
     private final UUID sourceAccountId;
     private final UUID targetAccountId;
     private final BigDecimal amount;
-    private final TransferStatus status;
+    private TransferStatus status;
     private final OffsetDateTime createdAt;
+
+    public void reverse() {
+        if (this.status == TransferStatus.REVERSED) {
+            throw new BusinessException("Esta transferência já foi estornada.");
+        }
+        this.status = TransferStatus.REVERSED;
+    }
 }
