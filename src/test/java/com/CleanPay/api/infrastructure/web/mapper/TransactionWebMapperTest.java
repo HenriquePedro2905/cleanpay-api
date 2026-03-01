@@ -121,6 +121,36 @@ class TransactionWebMapperTest {
             assertEquals(TransactionType.WITHDRAWAL, result.type());
             assertEquals(createdAt, result.createdAt());
         }
+
+        @Test
+        @DisplayName("Deve mapear todos os campos da Transaction REVERSAL para TransactionResponse")
+        void shouldMapReversalTransactionToResponse() {
+            UUID transactionId = UUID.randomUUID();
+            UUID accountId = UUID.randomUUID();
+            BigDecimal amount = new BigDecimal("100.00");
+            BigDecimal balanceAfter = new BigDecimal("200.00");
+            OffsetDateTime createdAt = OffsetDateTime.now();
+
+            Transaction transaction = Transaction.builder()
+                    .id(transactionId)
+                    .accountId(accountId)
+                    .type(TransactionType.REVERSAL)
+                    .amount(amount)
+                    .balanceAfter(balanceAfter)
+                    .description("Estorno")
+                    .createdAt(createdAt)
+                    .build();
+
+            TransactionResponse result = mapper.toResponse(transaction);
+
+            assertNotNull(result);
+            assertEquals(transactionId, result.transactionId());
+            assertEquals(0, amount.compareTo(result.amount()));
+            assertEquals(0, balanceAfter.compareTo(result.balanceAfter()));
+            assertEquals(TransactionType.REVERSAL, result.type());
+            assertEquals("Estorno", result.description());
+            assertEquals(createdAt, result.createdAt());
+        }
     }
 
     @Nested

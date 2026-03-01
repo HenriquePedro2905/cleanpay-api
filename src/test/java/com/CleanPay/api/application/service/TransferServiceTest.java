@@ -69,8 +69,8 @@ class TransferServiceTest {
         Account firstAccount = firstId.equals(sourceId) ? source : target;
         Account secondAccount = firstId.equals(sourceId) ? target : source;
 
-        when(accountService.getAccountWithLock(firstId)).thenReturn(firstAccount);
-        when(accountService.getAccountWithLock(secondId)).thenReturn(secondAccount);
+        when(accountRepository.findByIdWithLock(firstId)).thenReturn(java.util.Optional.of(firstAccount));
+        when(accountRepository.findByIdWithLock(secondId)).thenReturn(java.util.Optional.of(secondAccount));
     }
 
     @Nested
@@ -90,7 +90,7 @@ class TransferServiceTest {
             stubAccountLock(sourceId, source, targetId, target);
             when(accountRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
             when(transferRepository.save(any(Transfer.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(transactionService.register(any(Account.class), any(BigDecimal.class),
+            when(transactionService.registerWithTransfer(any(Account.class), any(BigDecimal.class),
                     any(TransactionType.class), any(String.class), any(UUID.class)))
                     .thenAnswer(inv -> Transaction.builder()
                             .id(UUID.randomUUID())
@@ -114,9 +114,9 @@ class TransferServiceTest {
 
             verify(accountRepository).saveAll(any());
             verify(transferRepository).save(any(Transfer.class));
-            verify(transactionService).register(eq(source), eq(amount),
+            verify(transactionService).registerWithTransfer(eq(source), eq(amount),
                     eq(TransactionType.TRANSFER_OUT), any(String.class), any(UUID.class));
-            verify(transactionService).register(eq(target), eq(amount),
+            verify(transactionService).registerWithTransfer(eq(target), eq(amount),
                     eq(TransactionType.TRANSFER_IN), any(String.class), any(UUID.class));
         }
 
@@ -133,7 +133,7 @@ class TransferServiceTest {
             stubAccountLock(sourceId, source, targetId, target);
             when(accountRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
             when(transferRepository.save(any(Transfer.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(transactionService.register(any(Account.class), any(BigDecimal.class),
+            when(transactionService.registerWithTransfer(any(Account.class), any(BigDecimal.class),
                     any(TransactionType.class), any(String.class), any(UUID.class)))
                     .thenAnswer(inv -> Transaction.builder()
                             .id(UUID.randomUUID())
@@ -163,7 +163,7 @@ class TransferServiceTest {
             stubAccountLock(sourceId, source, targetId, target);
             when(accountRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
             when(transferRepository.save(any(Transfer.class))).thenAnswer(inv -> inv.getArgument(0));
-            when(transactionService.register(any(Account.class), any(BigDecimal.class),
+            when(transactionService.registerWithTransfer(any(Account.class), any(BigDecimal.class),
                     any(TransactionType.class), any(String.class), any(UUID.class)))
                     .thenAnswer(inv -> Transaction.builder()
                             .id(UUID.randomUUID())
@@ -182,9 +182,9 @@ class TransferServiceTest {
 
             verify(accountRepository, times(3)).saveAll(any());
             verify(transferRepository, times(3)).save(any(Transfer.class));
-            verify(transactionService, times(3)).register(eq(source), any(BigDecimal.class),
+            verify(transactionService, times(3)).registerWithTransfer(eq(source), any(BigDecimal.class),
                     eq(TransactionType.TRANSFER_OUT), any(String.class), any(UUID.class));
-            verify(transactionService, times(3)).register(eq(target), any(BigDecimal.class),
+            verify(transactionService, times(3)).registerWithTransfer(eq(target), any(BigDecimal.class),
                     eq(TransactionType.TRANSFER_IN), any(String.class), any(UUID.class));
         }
 
@@ -206,7 +206,7 @@ class TransferServiceTest {
             assertEquals(0, new BigDecimal("50.00").compareTo(source.getBalance()));
             assertEquals(0, new BigDecimal("200.00").compareTo(target.getBalance()));
             verify(transferRepository, never()).save(any());
-            verify(transactionService, never()).register(any(), any(), any(), any(), any());
+            verify(transactionService, never()).registerWithTransfer(any(), any(), any(), any(), any());
         }
 
         @Test
@@ -219,12 +219,12 @@ class TransferServiceTest {
             UUID secondId = firstId.equals(sourceId) ? targetId : sourceId;
 
             if (firstId.equals(targetId)) {
-                when(accountService.getAccountWithLock(firstId))
+                when(accountRepository.findByIdWithLock(firstId))
                         .thenThrow(new ResourceNotFoundException("Conta"));
             } else {
                 Account source = buildActiveAccount(sourceId, new BigDecimal("500.00"));
-                when(accountService.getAccountWithLock(firstId)).thenReturn(source);
-                when(accountService.getAccountWithLock(secondId))
+                when(accountRepository.findByIdWithLock(firstId)).thenReturn(java.util.Optional.of(source));
+                when(accountRepository.findByIdWithLock(secondId))
                         .thenThrow(new ResourceNotFoundException("Conta"));
             }
 
@@ -233,7 +233,7 @@ class TransferServiceTest {
             assertThrows(ResourceNotFoundException.class, () -> transferService.create(command));
 
             verify(transferRepository, never()).save(any());
-            verify(transactionService, never()).register(any(), any(), any(), any(), any());
+            verify(transactionService, never()).registerWithTransfer(any(), any(), any(), any(), any());
         }
 
         @Test
@@ -246,12 +246,12 @@ class TransferServiceTest {
             UUID secondId = firstId.equals(sourceId) ? targetId : sourceId;
 
             if (firstId.equals(sourceId)) {
-                when(accountService.getAccountWithLock(firstId))
+                when(accountRepository.findByIdWithLock(firstId))
                         .thenThrow(new ResourceNotFoundException("Conta"));
             } else {
                 Account target = buildActiveAccount(targetId, new BigDecimal("200.00"));
-                when(accountService.getAccountWithLock(firstId)).thenReturn(target);
-                when(accountService.getAccountWithLock(secondId))
+                when(accountRepository.findByIdWithLock(firstId)).thenReturn(java.util.Optional.of(target));
+                when(accountRepository.findByIdWithLock(secondId))
                         .thenThrow(new ResourceNotFoundException("Conta"));
             }
 
@@ -260,7 +260,7 @@ class TransferServiceTest {
             assertThrows(ResourceNotFoundException.class, () -> transferService.create(command));
 
             verify(transferRepository, never()).save(any());
-            verify(transactionService, never()).register(any(), any(), any(), any(), any());
+            verify(transactionService, never()).registerWithTransfer(any(), any(), any(), any(), any());
         }
 
         @Test
@@ -276,9 +276,9 @@ class TransferServiceTest {
             );
 
             assertEquals("Não é permitido transferir para a mesma conta.", exception.getMessage());
-            verify(accountService, never()).getAccountWithLock(any());
+            verify(accountRepository, never()).findByIdWithLock(any());
             verify(transferRepository, never()).save(any());
-            verify(transactionService, never()).register(any(), any(), any(), any(), any());
+            verify(transactionService, never()).registerWithTransfer(any(), any(), any(), any(), any());
         }
 
         @Test
@@ -297,7 +297,7 @@ class TransferServiceTest {
             assertThrows(BusinessException.class, () -> transferService.create(command));
 
             verify(transferRepository, never()).save(any());
-            verify(transactionService, never()).register(any(), any(), any(), any(), any());
+            verify(transactionService, never()).registerWithTransfer(any(), any(), any(), any(), any());
         }
 
         @Test
@@ -316,7 +316,7 @@ class TransferServiceTest {
             assertThrows(BusinessException.class, () -> transferService.create(command));
 
             verify(transferRepository, never()).save(any());
-            verify(transactionService, never()).register(any(), any(), any(), any(), any());
+            verify(transactionService, never()).registerWithTransfer(any(), any(), any(), any(), any());
         }
 
         @Test
@@ -335,7 +335,7 @@ class TransferServiceTest {
             assertThrows(BusinessException.class, () -> transferService.create(command));
 
             verify(transferRepository, never()).save(any());
-            verify(transactionService, never()).register(any(), any(), any(), any(), any());
+            verify(transactionService, never()).registerWithTransfer(any(), any(), any(), any(), any());
         }
 
         @Test
@@ -354,7 +354,7 @@ class TransferServiceTest {
             assertThrows(BusinessException.class, () -> transferService.create(command));
 
             verify(transferRepository, never()).save(any());
-            verify(transactionService, never()).register(any(), any(), any(), any(), any());
+            verify(transactionService, never()).registerWithTransfer(any(), any(), any(), any(), any());
         }
 
         @Test
@@ -373,7 +373,7 @@ class TransferServiceTest {
             assertThrows(BusinessException.class, () -> transferService.create(command));
 
             verify(transferRepository, never()).save(any());
-            verify(transactionService, never()).register(any(), any(), any(), any(), any());
+            verify(transactionService, never()).registerWithTransfer(any(), any(), any(), any(), any());
         }
     }
 }

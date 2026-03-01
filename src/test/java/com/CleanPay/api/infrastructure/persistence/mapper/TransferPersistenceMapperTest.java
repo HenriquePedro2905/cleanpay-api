@@ -57,6 +57,35 @@ class TransferPersistenceMapperTest {
 
             assertNull(result);
         }
+
+        @Test
+        @DisplayName("Deve mapear JpaEntity com status REVERSED para o domínio corretamente")
+        void shouldMapReversedTransferJpaEntityToDomain() {
+            UUID id = UUID.randomUUID();
+            UUID sourceAccountId = UUID.randomUUID();
+            UUID targetAccountId = UUID.randomUUID();
+            BigDecimal amount = new BigDecimal("150.00");
+            OffsetDateTime createdAt = OffsetDateTime.now();
+
+            TransferJpaEntity entity = TransferJpaEntity.builder()
+                    .id(id)
+                    .sourceAccountId(sourceAccountId)
+                    .targetAccountId(targetAccountId)
+                    .amount(amount)
+                    .status(TransferStatus.REVERSED)
+                    .createdAt(createdAt)
+                    .build();
+
+            Transfer result = mapper.toDomain(entity);
+
+            assertNotNull(result);
+            assertEquals(id, result.getId());
+            assertEquals(sourceAccountId, result.getSourceAccountId());
+            assertEquals(targetAccountId, result.getTargetAccountId());
+            assertEquals(0, amount.compareTo(result.getAmount()));
+            assertEquals(TransferStatus.REVERSED, result.getStatus());
+            assertEquals(createdAt, result.getCreatedAt());
+        }
     }
 
     @Nested
@@ -98,6 +127,35 @@ class TransferPersistenceMapperTest {
             TransferJpaEntity result = mapper.toJpa(null);
 
             assertNull(result);
+        }
+
+        @Test
+        @DisplayName("Deve mapear Transfer com status REVERSED para JpaEntity corretamente")
+        void shouldMapReversedTransferToJpaEntity() {
+            UUID id = UUID.randomUUID();
+            UUID sourceAccountId = UUID.randomUUID();
+            UUID targetAccountId = UUID.randomUUID();
+            BigDecimal amount = new BigDecimal("250.00");
+            OffsetDateTime createdAt = OffsetDateTime.now();
+
+            Transfer transfer = Transfer.builder()
+                    .id(id)
+                    .sourceAccountId(sourceAccountId)
+                    .targetAccountId(targetAccountId)
+                    .amount(amount)
+                    .status(TransferStatus.REVERSED)
+                    .createdAt(createdAt)
+                    .build();
+
+            TransferJpaEntity result = mapper.toJpa(transfer);
+
+            assertNotNull(result);
+            assertEquals(id, result.getId());
+            assertEquals(sourceAccountId, result.getSourceAccountId());
+            assertEquals(targetAccountId, result.getTargetAccountId());
+            assertEquals(0, amount.compareTo(result.getAmount()));
+            assertEquals(TransferStatus.REVERSED, result.getStatus());
+            assertEquals(createdAt, result.getCreatedAt());
         }
     }
 }

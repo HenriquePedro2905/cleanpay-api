@@ -93,6 +93,41 @@ class TransactionPersistenceMapperTest {
 
             assertNull(result);
         }
+
+        @Test
+        @DisplayName("Deve mapear JpaEntity REVERSAL com reversedTransactionId para o domínio corretamente")
+        void shouldMapReversalJpaEntityToDomain() {
+            UUID id = UUID.randomUUID();
+            UUID accountId = UUID.randomUUID();
+            UUID reversedTransactionId = UUID.randomUUID();
+            BigDecimal amount = new BigDecimal("100.00");
+            BigDecimal balanceAfter = new BigDecimal("200.00");
+            OffsetDateTime createdAt = OffsetDateTime.now();
+
+            TransactionJpaEntity entity = TransactionJpaEntity.builder()
+                    .id(id)
+                    .accountId(accountId)
+                    .type(TransactionType.REVERSAL)
+                    .amount(amount)
+                    .balanceAfter(balanceAfter)
+                    .reversedTransactionId(reversedTransactionId)
+                    .description("Estorno")
+                    .createdAt(createdAt)
+                    .build();
+
+            Transaction result = mapper.toDomain(entity);
+
+            assertNotNull(result);
+            assertEquals(id, result.getId());
+            assertEquals(accountId, result.getAccountId());
+            assertEquals(TransactionType.REVERSAL, result.getType());
+            assertEquals(0, amount.compareTo(result.getAmount()));
+            assertEquals(0, balanceAfter.compareTo(result.getBalanceAfter()));
+            assertEquals(reversedTransactionId, result.getReversedTransactionId());
+            assertNull(result.getTransferId());
+            assertEquals("Estorno", result.getDescription());
+            assertEquals(createdAt, result.getCreatedAt());
+        }
     }
 
     @Nested
@@ -170,6 +205,41 @@ class TransactionPersistenceMapperTest {
             TransactionJpaEntity result = mapper.toJpa(null);
 
             assertNull(result);
+        }
+
+        @Test
+        @DisplayName("Deve mapear Transaction REVERSAL com reversedTransactionId para JpaEntity corretamente")
+        void shouldMapReversalTransactionToJpaEntity() {
+            UUID id = UUID.randomUUID();
+            UUID accountId = UUID.randomUUID();
+            UUID reversedTransactionId = UUID.randomUUID();
+            BigDecimal amount = new BigDecimal("100.00");
+            BigDecimal balanceAfter = new BigDecimal("200.00");
+            OffsetDateTime createdAt = OffsetDateTime.now();
+
+            Transaction transaction = Transaction.builder()
+                    .id(id)
+                    .accountId(accountId)
+                    .type(TransactionType.REVERSAL)
+                    .amount(amount)
+                    .balanceAfter(balanceAfter)
+                    .reversedTransactionId(reversedTransactionId)
+                    .description("Estorno")
+                    .createdAt(createdAt)
+                    .build();
+
+            TransactionJpaEntity result = mapper.toJpa(transaction);
+
+            assertNotNull(result);
+            assertEquals(id, result.getId());
+            assertEquals(accountId, result.getAccountId());
+            assertEquals(TransactionType.REVERSAL, result.getType());
+            assertEquals(0, amount.compareTo(result.getAmount()));
+            assertEquals(0, balanceAfter.compareTo(result.getBalanceAfter()));
+            assertEquals(reversedTransactionId, result.getReversedTransactionId());
+            assertNull(result.getTransferId());
+            assertEquals("Estorno", result.getDescription());
+            assertEquals(createdAt, result.getCreatedAt());
         }
     }
 }
