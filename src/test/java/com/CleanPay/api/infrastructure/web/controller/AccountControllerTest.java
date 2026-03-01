@@ -5,6 +5,7 @@ import com.CleanPay.api.application.usecase.AccountUseCases;
 import com.CleanPay.api.application.usecase.TransactionsUseCases;
 import com.CleanPay.api.application.usecase.dto.StatementCommand;
 import com.CleanPay.api.domain.enums.TransactionType;
+import com.CleanPay.api.domain.enums.AccountStatus;
 import com.CleanPay.api.domain.exception.BusinessException;
 import com.CleanPay.api.domain.exception.ResourceNotFoundException;
 import com.CleanPay.api.domain.model.Account;
@@ -32,7 +33,13 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.time.LocalDate;
 import java.util.UUID;
+import java.util.List;
+import java.util.Collections;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -79,10 +86,10 @@ class AccountControllerTest {
                     .id(generatedId)
                     .holder_name(holderName)
                     .balance(BigDecimal.ZERO)
-                    .status("ACTIVE")
+                    .status(AccountStatus.ACTIVE)
                     .build();
 
-            AccountResponse response = new AccountResponse(generatedId, holderName, BigDecimal.ZERO, "ACTIVE");
+            AccountResponse response = new AccountResponse(generatedId, holderName, BigDecimal.ZERO, AccountStatus.ACTIVE);
 
             when(mapper.toDomain(any())).thenReturn(holderName);
             when(accountUseCases.create(holderName)).thenReturn(createdAccount);
@@ -396,12 +403,12 @@ class AccountControllerTest {
                     transactionId, amount, balanceAfter, TransactionType.DEPOSIT, "Deposited", createdAt
             );
 
-            org.springframework.data.domain.Page<Transaction> pageResponse = new org.springframework.data.domain.PageImpl<>(
-                    java.util.List.of(transaction)
+            Page<Transaction> pageResponse = new PageImpl<>(
+                    List.of(transaction)
             );
 
             StatementCommand command = new StatementCommand(
-                    accountId, null, null, org.springframework.data.domain.PageRequest.of(0, 25)
+                    accountId, null, null, PageRequest.of(0, 25)
             );
 
             when(transactionWebMapper.toStatementCommand(eq(accountId), any(), any(), eq(0), eq(25))).thenReturn(command);
@@ -425,12 +432,12 @@ class AccountControllerTest {
             String startDateStr = "2023-01-01";
             String endDateStr = "2023-12-31";
 
-            org.springframework.data.domain.Page<Transaction> pageResponse = new org.springframework.data.domain.PageImpl<>(java.util.Collections.emptyList());
+            Page<Transaction> pageResponse = new PageImpl<>(Collections.emptyList());
             StatementCommand command = new StatementCommand(
-                    accountId, java.time.OffsetDateTime.parse("2023-01-01T00:00:00Z"), java.time.OffsetDateTime.parse("2023-12-31T23:59:59.999999999Z"), org.springframework.data.domain.PageRequest.of(0, 25)
+                    accountId, OffsetDateTime.parse("2023-01-01T00:00:00Z"), OffsetDateTime.parse("2023-12-31T23:59:59.999999999Z"), PageRequest.of(0, 25)
             );
 
-            when(transactionWebMapper.toStatementCommand(eq(accountId), eq(java.time.LocalDate.parse(startDateStr)), eq(java.time.LocalDate.parse(endDateStr)), eq(0), eq(25))).thenReturn(command);
+            when(transactionWebMapper.toStatementCommand(eq(accountId), eq(LocalDate.parse(startDateStr)), eq(LocalDate.parse(endDateStr)), eq(0), eq(25))).thenReturn(command);
             when(transactionsUseCases.getStatement(command)).thenReturn(pageResponse);
 
             mockMvc.perform(get("/accounts/{id}/statements", accountId)
@@ -444,9 +451,9 @@ class AccountControllerTest {
         @DisplayName("Deve retornar 200 OK com metadados corretos de paginacao (Scenario 3 e 4)")
         void shouldReturn200WithCorrectPaginationMetadata() throws Exception {
             UUID accountId = UUID.randomUUID();
-            org.springframework.data.domain.Page<Transaction> pageResponse = new org.springframework.data.domain.PageImpl<>(java.util.Collections.emptyList(), org.springframework.data.domain.PageRequest.of(1, 5), 12);
+            Page<Transaction> pageResponse = new PageImpl<>(Collections.emptyList(), PageRequest.of(1, 5), 12);
             StatementCommand command = new StatementCommand(
-                    accountId, null, null, org.springframework.data.domain.PageRequest.of(1, 5)
+                    accountId, null, null, PageRequest.of(1, 5)
             );
 
             when(transactionWebMapper.toStatementCommand(eq(accountId), any(), any(), eq(1), eq(5))).thenReturn(command);
@@ -465,9 +472,9 @@ class AccountControllerTest {
         @DisplayName("Deve retornar 200 OK e lista vazia para conta sem transacoes (Scenario 5)")
         void shouldReturn200AndEmptyListWhenAccountHasNoTransactions() throws Exception {
             UUID accountId = UUID.randomUUID();
-            org.springframework.data.domain.Page<Transaction> pageResponse = new org.springframework.data.domain.PageImpl<>(java.util.Collections.emptyList());
+            Page<Transaction> pageResponse = new PageImpl<>(Collections.emptyList());
             StatementCommand command = new StatementCommand(
-                    accountId, null, null, org.springframework.data.domain.PageRequest.of(0, 25)
+                    accountId, null, null, PageRequest.of(0, 25)
             );
 
             when(transactionWebMapper.toStatementCommand(eq(accountId), any(), any(), eq(0), eq(25))).thenReturn(command);
@@ -485,7 +492,7 @@ class AccountControllerTest {
         void shouldReturn404WhenAccountDoesNotExist() throws Exception {
             UUID invalidId = UUID.randomUUID();
             StatementCommand command = new StatementCommand(
-                    invalidId, null, null, org.springframework.data.domain.PageRequest.of(0, 25)
+                    invalidId, null, null, PageRequest.of(0, 25)
             );
 
             when(transactionWebMapper.toStatementCommand(eq(invalidId), any(), any(), eq(0), eq(25))).thenReturn(command);
@@ -505,10 +512,10 @@ class AccountControllerTest {
             String endDateStr = "2023-01-01";
 
             StatementCommand command = new StatementCommand(
-                    accountId, java.time.OffsetDateTime.parse("2023-12-31T00:00:00Z"), java.time.OffsetDateTime.parse("2023-01-01T23:59:59.999999999Z"), org.springframework.data.domain.PageRequest.of(0, 25)
+                    accountId, OffsetDateTime.parse("2023-12-31T00:00:00Z"), OffsetDateTime.parse("2023-01-01T23:59:59.999999999Z"), PageRequest.of(0, 25)
             );
 
-            when(transactionWebMapper.toStatementCommand(eq(accountId), eq(java.time.LocalDate.parse(startDateStr)), eq(java.time.LocalDate.parse(endDateStr)), eq(0), eq(25))).thenReturn(command);
+            when(transactionWebMapper.toStatementCommand(eq(accountId), eq(LocalDate.parse(startDateStr)), eq(LocalDate.parse(endDateStr)), eq(0), eq(25))).thenReturn(command);
             when(transactionsUseCases.getStatement(command)).thenThrow(new BusinessException("A data de início não pode ser posterior à data de fim."));
 
             mockMvc.perform(get("/accounts/{id}/statements", accountId)
@@ -524,7 +531,7 @@ class AccountControllerTest {
         void shouldReturn422WhenPageIsNegative() throws Exception {
             UUID accountId = UUID.randomUUID();
             StatementCommand command = new StatementCommand(
-                    accountId, null, null, org.springframework.data.domain.PageRequest.of(0, 25) // mock is simplified here
+                    accountId, null, null, PageRequest.of(0, 25) // mock is simplified here
             );
 
             when(transactionWebMapper.toStatementCommand(eq(accountId), any(), any(), eq(-1), eq(25))).thenReturn(command);
@@ -542,7 +549,7 @@ class AccountControllerTest {
         void shouldReturn422WhenSizeIsZeroOrNegative() throws Exception {
             UUID accountId = UUID.randomUUID();
             StatementCommand command = new StatementCommand(
-                    accountId, null, null, org.springframework.data.domain.PageRequest.of(0, 1) // mock is simplified here
+                    accountId, null, null, PageRequest.of(0, 1) // mock is simplified here
             );
 
             when(transactionWebMapper.toStatementCommand(eq(accountId), any(), any(), eq(0), eq(0))).thenReturn(command);

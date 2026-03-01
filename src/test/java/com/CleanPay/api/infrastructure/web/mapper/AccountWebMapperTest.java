@@ -1,5 +1,6 @@
 package com.CleanPay.api.infrastructure.web.mapper;
 
+import com.CleanPay.api.domain.enums.AccountStatus;
 import com.CleanPay.api.domain.model.Account;
 import com.CleanPay.api.infrastructure.web.dto.AccountRequest;
 import com.CleanPay.api.infrastructure.web.dto.AccountResponse;
@@ -46,7 +47,7 @@ class AccountWebMapperTest {
                     .id(id)
                     .holder_name("Maria Oliveira")
                     .balance(balance)
-                    .status("ACTIVE")
+                    .status(AccountStatus.ACTIVE)
                     .build();
 
             AccountResponse result = mapper.toResponse(account);
@@ -55,7 +56,7 @@ class AccountWebMapperTest {
             assertEquals(id, result.id());
             assertEquals("Maria Oliveira", result.holderName());
             assertEquals(0, balance.compareTo(result.balance()));
-            assertEquals("ACTIVE", result.status());
+            assertEquals(AccountStatus.ACTIVE, result.status());
         }
     }
 

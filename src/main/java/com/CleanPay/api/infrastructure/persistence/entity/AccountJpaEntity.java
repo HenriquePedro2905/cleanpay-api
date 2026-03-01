@@ -1,5 +1,6 @@
 package com.CleanPay.api.infrastructure.persistence.entity;
 
+import com.CleanPay.api.domain.enums.AccountStatus;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -25,7 +26,9 @@ public class AccountJpaEntity {
 
     private String holderName;
     private BigDecimal balance;
-    private String status;
+
+    @Enumerated(EnumType.STRING)
+    private AccountStatus status;
 
     @Column(updatable = false)
     @CreatedDate
@@ -39,5 +42,10 @@ public class AccountJpaEntity {
         if (this.createdAt == null) {
             this.createdAt = OffsetDateTime.now();
         }
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        this.updatedAt = OffsetDateTime.now();
     }
 }

@@ -3,6 +3,7 @@ package com.CleanPay.api.application.service;
 import com.CleanPay.api.application.usecase.AccountUseCases;
 import com.CleanPay.api.application.usecase.dto.DepositCommand;
 import com.CleanPay.api.application.usecase.dto.WithdrawCommand;
+import com.CleanPay.api.domain.enums.AccountStatus;
 import com.CleanPay.api.domain.enums.TransactionType;
 import com.CleanPay.api.domain.exception.BusinessException;
 import com.CleanPay.api.domain.exception.ResourceNotFoundException;
@@ -33,7 +34,7 @@ public class AccountService implements AccountUseCases {
         Account newAccount = Account.builder()
                 .holder_name(holderName)
                 .balance(BigDecimal.ZERO)
-                .status("ACTIVE")
+                .status(AccountStatus.ACTIVE)
                 .build();
 
         return accountRepository.save(newAccount);
@@ -65,6 +66,22 @@ public class AccountService implements AccountUseCases {
         accountRepository.save(account);
 
         return transactionService.register(account, command.amount(), TransactionType.WITHDRAWAL, "Saque");
+    }
+
+    @Override
+    public void blockAccount(UUID id) {
+        Account account = getAccount(id);
+        account.block();
+
+        this.accountRepository.save(account);
+    }
+
+    @Override
+    public void activateAccount(UUID id) {
+        Account account = getAccount(id);
+        account.activate();
+
+        this.accountRepository.save(account);
     }
 
     private Account getAccount(UUID id) {

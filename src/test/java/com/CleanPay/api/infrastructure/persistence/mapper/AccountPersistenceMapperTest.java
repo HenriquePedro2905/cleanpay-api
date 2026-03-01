@@ -1,5 +1,6 @@
 package com.CleanPay.api.infrastructure.persistence.mapper;
 
+import com.CleanPay.api.domain.enums.AccountStatus;
 import com.CleanPay.api.domain.model.Account;
 import com.CleanPay.api.infrastructure.persistence.entity.AccountJpaEntity;
 import org.junit.jupiter.api.DisplayName;
@@ -29,7 +30,7 @@ class AccountPersistenceMapperTest {
                     .id(id)
                     .holderName("Pedro Silva")
                     .balance(balance)
-                    .status("ACTIVE")
+                    .status(AccountStatus.ACTIVE)
                     .build();
 
             Account result = mapper.toDomain(jpaEntity);
@@ -38,7 +39,7 @@ class AccountPersistenceMapperTest {
             assertEquals(id, result.getId());
             assertEquals("Pedro Silva", result.getHolder_name());
             assertEquals(0, balance.compareTo(result.getBalance()));
-            assertEquals("ACTIVE", result.getStatus());
+            assertEquals(AccountStatus.ACTIVE, result.getStatus());
         }
 
         @Test
@@ -64,7 +65,7 @@ class AccountPersistenceMapperTest {
                     .id(id)
                     .holder_name("Maria Oliveira")
                     .balance(balance)
-                    .status("ACTIVE")
+                    .status(AccountStatus.ACTIVE)
                     .build();
 
             AccountJpaEntity result = mapper.toJpa(account);
@@ -73,7 +74,7 @@ class AccountPersistenceMapperTest {
             assertEquals(id, result.getId());
             assertEquals("Maria Oliveira", result.getHolderName());
             assertEquals(0, balance.compareTo(result.getBalance()));
-            assertEquals("ACTIVE", result.getStatus());
+            assertEquals(AccountStatus.ACTIVE, result.getStatus());
         }
 
         @Test

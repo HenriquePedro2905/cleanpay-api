@@ -1,5 +1,6 @@
 package com.CleanPay.api.infrastructure.web.dto;
 
+import com.CleanPay.api.domain.enums.AccountStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.math.BigDecimal;
@@ -14,5 +15,5 @@ public record AccountResponse(
         @Schema(description = "Saldo atual da conta", example = "100.50")
         BigDecimal balance,
         @Schema(description = "Status atual da conta", example = "ACTIVE")
-        String status
+        AccountStatus status
 ) {}

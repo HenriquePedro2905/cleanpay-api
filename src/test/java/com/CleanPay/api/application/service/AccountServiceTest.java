@@ -1,5 +1,6 @@
 package com.CleanPay.api.application.service;
 
+import com.CleanPay.api.domain.enums.AccountStatus;
 import com.CleanPay.api.domain.enums.TransactionType;
 import com.CleanPay.api.domain.exception.BusinessException;
 import com.CleanPay.api.domain.exception.ResourceNotFoundException;
@@ -63,7 +64,7 @@ class AccountServiceTest {
             assertEquals(generatedId, result.getId());
             assertEquals(holderName, result.getHolder_name());
             assertEquals(0, BigDecimal.ZERO.compareTo(result.getBalance()));
-            assertEquals("ACTIVE", result.getStatus());
+            assertEquals(AccountStatus.ACTIVE, result.getStatus());
             verify(accountRepository, times(1)).save(any(Account.class));
         }
 
@@ -141,7 +142,7 @@ class AccountServiceTest {
                     .id(accountId)
                     .holder_name("Pedro")
                     .balance(expectedBalance)
-                    .status("ACTIVE")
+                    .status(AccountStatus.ACTIVE)
                     .build();
 
             when(accountRepository.findById(accountId)).thenReturn(Optional.of(account));
@@ -177,7 +178,7 @@ class AccountServiceTest {
                     .id(id)
                     .holder_name("Pedro Silva")
                     .balance(balance)
-                    .status("ACTIVE")
+                    .status(AccountStatus.ACTIVE)
                     .build();
         }
 
@@ -331,7 +332,7 @@ class AccountServiceTest {
                     .id(accountId)
                     .holder_name("Pedro Silva")
                     .balance(new BigDecimal("100.00"))
-                    .status("BLOCKED")
+                    .status(AccountStatus.BLOCKED)
                     .build();
 
             when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
@@ -354,7 +355,7 @@ class AccountServiceTest {
                     .id(id)
                     .holder_name("Pedro Silva")
                     .balance(balance)
-                    .status("ACTIVE")
+                    .status(AccountStatus.ACTIVE)
                     .build();
         }
 
@@ -507,7 +508,7 @@ class AccountServiceTest {
                     .id(accountId)
                     .holder_name("Pedro Silva")
                     .balance(new BigDecimal("100.00"))
-                    .status("BLOCKED")
+                    .status(AccountStatus.BLOCKED)
                     .build();
 
             when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
@@ -518,6 +519,77 @@ class AccountServiceTest {
             );
 
             verify(transactionService, never()).register(any(), any(), any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Bloqueio e Desbloqueio")
+    class BlockAndActivate {
+
+        @Test
+        @DisplayName("Deve bloquear a conta com sucesso")
+        void shouldBlockAccountSuccessfully() {
+            UUID accountId = UUID.randomUUID();
+            Account account = Account.builder()
+                    .id(accountId)
+                    .holder_name("Pedro")
+                    .balance(BigDecimal.ZERO)
+                    .status(AccountStatus.ACTIVE)
+                    .build();
+
+            when(accountRepository.findById(accountId)).thenReturn(Optional.of(account));
+            when(accountRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+            accountService.blockAccount(accountId);
+
+            assertEquals(AccountStatus.BLOCKED, account.getStatus());
+            verify(accountRepository, times(1)).save(account);
+        }
+
+        @Test
+        @DisplayName("Deve ativar a conta com sucesso")
+        void shouldActivateAccountSuccessfully() {
+            UUID accountId = UUID.randomUUID();
+            Account account = Account.builder()
+                    .id(accountId)
+                    .holder_name("Pedro")
+                    .balance(BigDecimal.ZERO)
+                    .status(AccountStatus.BLOCKED)
+                    .build();
+
+            when(accountRepository.findById(accountId)).thenReturn(Optional.of(account));
+            when(accountRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+            accountService.activateAccount(accountId);
+
+            assertEquals(AccountStatus.ACTIVE, account.getStatus());
+            verify(accountRepository, times(1)).save(account);
+        }
+
+        @Test
+        @DisplayName("Deve lançar exceção ao tentar bloquear conta inexistente")
+        void shouldThrowWhenBlockingNonExistentAccount() {
+            UUID invalidId = UUID.randomUUID();
+            when(accountRepository.findById(invalidId)).thenReturn(Optional.empty());
+
+            assertThrows(
+                    ResourceNotFoundException.class,
+                    () -> accountService.blockAccount(invalidId)
+            );
+            verify(accountRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("Deve lançar exceção ao tentar ativar conta inexistente")
+        void shouldThrowWhenActivatingNonExistentAccount() {
+            UUID invalidId = UUID.randomUUID();
+            when(accountRepository.findById(invalidId)).thenReturn(Optional.empty());
+
+            assertThrows(
+                    ResourceNotFoundException.class,
+                    () -> accountService.activateAccount(invalidId)
+            );
+            verify(accountRepository, never()).save(any());
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.CleanPay.api.application.service;
 
 import com.CleanPay.api.application.usecase.dto.TransferCommand;
+import com.CleanPay.api.domain.enums.AccountStatus;
 import com.CleanPay.api.domain.enums.TransactionType;
 import com.CleanPay.api.domain.enums.TransferStatus;
 import com.CleanPay.api.domain.exception.BusinessException;
@@ -21,6 +22,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 
 import java.util.UUID;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -50,7 +52,7 @@ class TransferServiceTest {
                 .id(id)
                 .holder_name("Pedro Silva")
                 .balance(balance)
-                .status("ACTIVE")
+                .status(AccountStatus.ACTIVE)
                 .build();
     }
 
@@ -59,7 +61,7 @@ class TransferServiceTest {
                 .id(id)
                 .holder_name("Pedro Silva")
                 .balance(balance)
-                .status("BLOCKED")
+                .status(AccountStatus.BLOCKED)
                 .build();
     }
 
@@ -69,8 +71,8 @@ class TransferServiceTest {
         Account firstAccount = firstId.equals(sourceId) ? source : target;
         Account secondAccount = firstId.equals(sourceId) ? target : source;
 
-        when(accountRepository.findByIdWithLock(firstId)).thenReturn(java.util.Optional.of(firstAccount));
-        when(accountRepository.findByIdWithLock(secondId)).thenReturn(java.util.Optional.of(secondAccount));
+        when(accountRepository.findByIdWithLock(firstId)).thenReturn(Optional.of(firstAccount));
+        when(accountRepository.findByIdWithLock(secondId)).thenReturn(Optional.of(secondAccount));
     }
 
     @Nested
@@ -223,7 +225,7 @@ class TransferServiceTest {
                         .thenThrow(new ResourceNotFoundException("Conta"));
             } else {
                 Account source = buildActiveAccount(sourceId, new BigDecimal("500.00"));
-                when(accountRepository.findByIdWithLock(firstId)).thenReturn(java.util.Optional.of(source));
+                when(accountRepository.findByIdWithLock(firstId)).thenReturn(Optional.of(source));
                 when(accountRepository.findByIdWithLock(secondId))
                         .thenThrow(new ResourceNotFoundException("Conta"));
             }
@@ -250,7 +252,7 @@ class TransferServiceTest {
                         .thenThrow(new ResourceNotFoundException("Conta"));
             } else {
                 Account target = buildActiveAccount(targetId, new BigDecimal("200.00"));
-                when(accountRepository.findByIdWithLock(firstId)).thenReturn(java.util.Optional.of(target));
+                when(accountRepository.findByIdWithLock(firstId)).thenReturn(Optional.of(target));
                 when(accountRepository.findByIdWithLock(secondId))
                         .thenThrow(new ResourceNotFoundException("Conta"));
             }

@@ -1,5 +1,6 @@
 package com.CleanPay.api.domain.model;
 
+import com.CleanPay.api.domain.enums.AccountStatus;
 import com.CleanPay.api.domain.exception.BusinessException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -17,7 +18,7 @@ class AccountTest {
                 .id(UUID.randomUUID())
                 .holder_name("Pedro Silva")
                 .balance(balance)
-                .status(status)
+                .status(AccountStatus.valueOf(status))
                 .build();
     }
 
@@ -146,6 +147,56 @@ class AccountTest {
             );
 
             assertEquals("A conta está bloqueada ou inativa.", ex.getMessage());
+        }
+    }
+
+    @Nested
+    @DisplayName("block - Bloqueio de conta")
+    class Block {
+
+        @Test
+        @DisplayName("Deve bloquear conta ativa")
+        void shouldBlockActiveAccount() {
+            Account account = buildAccount(BigDecimal.ZERO, "ACTIVE");
+
+            account.block();
+
+            assertEquals(AccountStatus.BLOCKED, account.getStatus());
+        }
+
+        @Test
+        @DisplayName("Ao bloquear conta já bloqueada, deve ignorar e manter status")
+        void shouldIgnoreWhenAccountIsAlreadyBlocked() {
+            Account account = buildAccount(BigDecimal.ZERO, "BLOCKED");
+
+            account.block();
+
+            assertEquals(AccountStatus.BLOCKED, account.getStatus());
+        }
+    }
+
+    @Nested
+    @DisplayName("activate - Desbloqueio de conta")
+    class Activate {
+
+        @Test
+        @DisplayName("Deve ativar conta bloqueada")
+        void shouldActivateBlockedAccount() {
+            Account account = buildAccount(BigDecimal.ZERO, "BLOCKED");
+
+            account.activate();
+
+            assertEquals(AccountStatus.ACTIVE, account.getStatus());
+        }
+
+        @Test
+        @DisplayName("Ao ativar conta já ativa, deve ignorar e manter status")
+        void shouldIgnoreWhenAccountIsAlreadyActive() {
+            Account account = buildAccount(BigDecimal.ZERO, "ACTIVE");
+
+            account.activate();
+
+            assertEquals(AccountStatus.ACTIVE, account.getStatus());
         }
     }
 }

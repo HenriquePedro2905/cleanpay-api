@@ -1,5 +1,6 @@
 package com.CleanPay.api.domain.model;
 
+import com.CleanPay.api.domain.enums.AccountStatus;
 import com.CleanPay.api.domain.exception.BusinessException;
 import lombok.Builder;
 import lombok.Getter;
@@ -16,7 +17,7 @@ public class Account {
 
     private BigDecimal balance;
 
-    private String status;
+    private AccountStatus status;
 
     public void credit(BigDecimal amount) {
         if (!isActive()){
@@ -45,8 +46,23 @@ public class Account {
 
         this.balance =  this.balance.subtract(amount);
     }
+
     public boolean isActive() {
-        return this.status.equals("ACTIVE");
+        return this.status.equals(AccountStatus.ACTIVE);
+    }
+
+    public void block() {
+        if (this.status.equals(AccountStatus.BLOCKED)){
+            return;
+        }
+        this.status = AccountStatus.BLOCKED;
+    }
+
+    public void activate() {
+        if (isActive()){
+            return;
+        }
+        this.status = AccountStatus.ACTIVE;
     }
 
 }

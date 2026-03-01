@@ -21,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
@@ -151,4 +152,25 @@ public class AccountController {
         return response;
     }
 
+    @Operation(summary = "Bloquear conta", description = "Altera o status da conta para BLOCKED. Uma conta bloqueada não pode realizar nem receber operações financeiras.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "204", description = "Conta bloqueada com sucesso (ou já estava bloqueada)"),
+            @ApiResponse(responseCode = "404", description = "Conta não encontrada", content = @Content)
+    })
+    @PatchMapping("{id}/block")
+    public ResponseEntity<Void> blockAccount(@PathVariable UUID id) {
+        accountUseCases.blockAccount(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(summary = "Desbloquear/Ativar conta", description = "Altera o status da conta para ACTIVE. A conta volta a poder realizar e receber operações financeiras.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "204", description = "Conta ativada com sucesso (ou já estava ativa)"),
+            @ApiResponse(responseCode = "404", description = "Conta não encontrada", content = @Content)
+    })
+    @PatchMapping("{id}/activate")
+    public ResponseEntity<Void> activateAccount(@PathVariable UUID id) {
+        accountUseCases.activateAccount(id);
+        return ResponseEntity.noContent().build();
+    }
 }

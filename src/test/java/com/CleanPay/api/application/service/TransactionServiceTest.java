@@ -1,5 +1,6 @@
 package com.CleanPay.api.application.service;
 
+import com.CleanPay.api.domain.enums.AccountStatus;
 import com.CleanPay.api.domain.enums.TransactionType;
 import com.CleanPay.api.domain.enums.TransferStatus;
 import com.CleanPay.api.domain.model.Account;
@@ -52,7 +53,7 @@ class TransactionServiceTest {
                 .id(id)
                 .holder_name("Pedro Silva")
                 .balance(balance)
-                .status("ACTIVE")
+                .status(AccountStatus.ACTIVE)
                 .build();
     }
 
@@ -61,7 +62,7 @@ class TransactionServiceTest {
                 .id(id)
                 .holder_name("Pedro Silva")
                 .balance(balance)
-                .status(status)
+                .status(AccountStatus.valueOf(status))
                 .build();
     }
 

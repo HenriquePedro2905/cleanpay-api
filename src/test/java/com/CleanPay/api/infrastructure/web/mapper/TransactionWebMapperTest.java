@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -161,16 +162,16 @@ class TransactionWebMapperTest {
         @DisplayName("Deve mapear corretamente com todos os parâmetros presentes")
         void shouldMapToStatementCommandCorrectlyWithAllParameters() {
             UUID id = UUID.randomUUID();
-            java.time.LocalDate startDate = java.time.LocalDate.of(2023, 1, 1);
-            java.time.LocalDate endDate = java.time.LocalDate.of(2023, 12, 31);
+            LocalDate startDate = LocalDate.of(2023, 1, 1);
+            LocalDate endDate = LocalDate.of(2023, 12, 31);
             int page = 0;
             int size = 10;
 
             StatementCommand result = mapper.toStatementCommand(id, startDate, endDate, page, size);
 
             assertEquals(id, result.accountId());
-            assertEquals(java.time.OffsetDateTime.parse("2023-01-01T00:00:00Z"), result.startDate());
-            assertEquals(java.time.OffsetDateTime.parse("2023-12-31T23:59:59.999999999Z"), result.endDate());
+            assertEquals(OffsetDateTime.parse("2023-01-01T00:00:00Z"), result.startDate());
+            assertEquals(OffsetDateTime.parse("2023-12-31T23:59:59.999999999Z"), result.endDate());
             assertEquals(page, result.pageable().getPageNumber());
             assertEquals(size, result.pageable().getPageSize());
         }
