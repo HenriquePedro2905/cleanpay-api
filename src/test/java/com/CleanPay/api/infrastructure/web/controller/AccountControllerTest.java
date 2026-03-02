@@ -22,13 +22,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import com.CleanPay.api.application.service.IdempotencyService;
 import com.CleanPay.api.application.usecase.dto.DepositCommand;
 import com.CleanPay.api.application.usecase.dto.WithdrawCommand;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
@@ -61,19 +61,19 @@ class AccountControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @MockitoBean
+    @MockBean
     private AccountUseCases accountUseCases;
 
-    @MockitoBean
+    @MockBean
     private TransactionsUseCases transactionsUseCases;
 
-    @MockitoBean
+    @MockBean
     private AccountWebMapper mapper;
 
-    @MockitoBean
+    @MockBean
     private TransactionWebMapper transactionWebMapper;
 
-    @MockitoBean
+    @MockBean
     private IdempotencyService idempotencyService;
 
     @Nested
