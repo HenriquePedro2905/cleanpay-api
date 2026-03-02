@@ -43,10 +43,14 @@ import org.springframework.data.domain.PageRequest;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -562,5 +566,90 @@ class AccountControllerTest {
                     .andExpect(jsonPath("$.message").value("O tamanho da página deve ser maior que zero."));
         }
     }
-}
 
+    @Nested
+    @DisplayName("PATCH /accounts/{id}/block")
+    class BlockAccount {
+
+        @Test
+        @DisplayName("Deve retornar 204 No Content ao bloquear conta existente")
+        void shouldReturn204WhenBlockingExistingAccount() throws Exception {
+            UUID accountId = UUID.randomUUID();
+
+            doNothing().when(accountUseCases).blockAccount(accountId);
+
+            mockMvc.perform(patch("/accounts/{id}/block", accountId))
+                    .andExpect(status().isNoContent());
+
+            verify(accountUseCases).blockAccount(accountId);
+        }
+
+        @Test
+        @DisplayName("Deve retornar 404 Not Found ao bloquear conta inexistente")
+        void shouldReturn404WhenBlockingNonExistentAccount() throws Exception {
+            UUID invalidId = UUID.randomUUID();
+
+            doThrow(new ResourceNotFoundException("Conta"))
+                    .when(accountUseCases).blockAccount(invalidId);
+
+            mockMvc.perform(patch("/accounts/{id}/block", invalidId))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.type").value("RECURSO_NAO_ENCONTRADO"))
+                    .andExpect(jsonPath("$.message").value("Conta Não encontrada"));
+        }
+    }
+
+    @Nested
+    @DisplayName("PATCH /accounts/{id}/activate")
+    class ActivateAccount {
+
+        @Test
+        @DisplayName("Deve retornar 204 No Content ao ativar conta bloqueada")
+        void shouldReturn204WhenActivatingBlockedAccount() throws Exception {
+            UUID accountId = UUID.randomUUID();
+
+            doNothing().when(accountUseCases).activateAccount(accountId);
+
+            mockMvc.perform(patch("/accounts/{id}/activate", accountId))
+                    .andExpect(status().isNoContent());
+
+            verify(accountUseCases).activateAccount(accountId);
+        }
+
+        @Test
+        @DisplayName("Deve retornar 404 Not Found ao ativar conta inexistente")
+        void shouldReturn404WhenActivatingNonExistentAccount() throws Exception {
+            UUID invalidId = UUID.randomUUID();
+
+            doThrow(new ResourceNotFoundException("Conta"))
+                    .when(accountUseCases).activateAccount(invalidId);
+
+            mockMvc.perform(patch("/accounts/{id}/activate", invalidId))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.type").value("RECURSO_NAO_ENCONTRADO"))
+                    .andExpect(jsonPath("$.message").value("Conta Não encontrada"));
+        }
+    }
+
+    @Nested
+    @DisplayName("GlobalExceptionHandler — IdempotencyConflict com body null")
+    class IdempotencyNullBody {
+
+        @Test
+        @DisplayName("Deve retornar 409 Conflict com body vazio quando responseBody da IdempotencyConflictException é null")
+        void shouldReturn409WithNullBodyWhenResponseBodyIsNull() throws Exception {
+            UUID accountId = UUID.randomUUID();
+            UUID idempotencyKey = UUID.randomUUID();
+
+            doThrow(new IdempotencyConflictException(null))
+                    .when(idempotencyService).checkAndLock(idempotencyKey, TransactionType.DEPOSIT);
+
+            mockMvc.perform(post("/accounts/{id}/deposit", accountId)
+                            .header("X-Idempotency-Key", idempotencyKey.toString())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"amount\": 100.00}"))
+                    .andExpect(status().isConflict())
+                    .andExpect(content().string(""));
+        }
+    }
+}

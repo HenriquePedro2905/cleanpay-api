@@ -636,5 +636,107 @@ class TransactionServiceTest {
             assertEquals("A conta está bloqueada ou inativa.", exception.getMessage());
             verify(accountRepository, never()).saveAll(any());
         }
+
+        @Test
+        @DisplayName("Deve estornar TRANSFER_OUT: credita conta origem, debita conta destino e registra 2 REVERSALs")
+        void shouldReverseTransferOutSuccessfully() {
+            UUID transferId = UUID.randomUUID();
+            UUID sourceAccountId = UUID.randomUUID();
+            UUID targetAccountId = UUID.randomUUID();
+            BigDecimal amount = new BigDecimal("200.00");
+
+            UUID transactionOutId = UUID.randomUUID();
+            UUID transactionInId = UUID.randomUUID();
+
+            Transaction transactionOut = Transaction.builder()
+                    .id(transactionOutId)
+                    .accountId(sourceAccountId)
+                    .type(TransactionType.TRANSFER_OUT)
+                    .amount(amount)
+                    .transferId(transferId)
+                    .build();
+
+            Transaction transactionIn = Transaction.builder()
+                    .id(transactionInId)
+                    .accountId(targetAccountId)
+                    .type(TransactionType.TRANSFER_IN)
+                    .amount(amount)
+                    .transferId(transferId)
+                    .build();
+
+            Transfer transfer = Transfer.builder()
+                    .id(transferId)
+                    .sourceAccountId(sourceAccountId)
+                    .targetAccountId(targetAccountId)
+                    .amount(amount)
+                    .status(TransferStatus.COMPLETED)
+                    .build();
+
+            Account sourceAccount = buildAccount(sourceAccountId, new BigDecimal("300.00"));
+            Account targetAccount = buildAccount(targetAccountId, new BigDecimal("500.00"));
+
+            when(transactionRepository.findById(transactionOutId)).thenReturn(Optional.of(transactionOut));
+            when(transactionRepository.existsByReversedTransactionId(transactionOutId)).thenReturn(false);
+            when(accountRepository.findByIdWithLock(sourceAccountId)).thenReturn(Optional.of(sourceAccount));
+            when(transferRepository.findById(transferId)).thenReturn(Optional.of(transfer));
+            when(accountRepository.findByIdWithLock(targetAccountId)).thenReturn(Optional.of(targetAccount));
+            when(transactionRepository.findByTransferId(transferId)).thenReturn(List.of(transactionOut, transactionIn));
+            when(transactionRepository.existsByReversedTransactionId(transactionInId)).thenReturn(false);
+            when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            transactionService.reverse(transactionOutId);
+
+            // TRANSFER_OUT reversal: source account credited
+            assertEquals(0, new BigDecimal("500.00").compareTo(sourceAccount.getBalance()));
+            // TRANSFER_IN reversal: target account debited
+            assertEquals(0, new BigDecimal("300.00").compareTo(targetAccount.getBalance()));
+
+            verify(accountRepository).saveAll(List.of(sourceAccount, targetAccount));
+
+            ArgumentCaptor<Transaction> captor = ArgumentCaptor.forClass(Transaction.class);
+            verify(transactionRepository, times(2)).save(captor.capture());
+
+            List<Transaction> reversals = captor.getAllValues();
+            assertEquals(2, reversals.size());
+            assertTrue(reversals.stream().allMatch(r -> r.getType() == TransactionType.REVERSAL));
+            assertTrue(reversals.stream().anyMatch(r -> r.getReversedTransactionId().equals(transactionOutId)));
+            assertTrue(reversals.stream().anyMatch(r -> r.getReversedTransactionId().equals(transactionInId)));
+
+            assertEquals(TransferStatus.REVERSED, transfer.getStatus());
+            verify(transferRepository).save(transfer);
+        }
+
+        @Test
+        @DisplayName("Deve lançar ResourceNotFoundException quando a transferência não for encontrada durante o estorno")
+        void shouldThrowWhenTransferNotFoundDuringReversal() {
+            UUID transferId = UUID.randomUUID();
+            UUID accountId = UUID.randomUUID();
+            UUID transactionInId = UUID.randomUUID();
+            BigDecimal amount = new BigDecimal("100.00");
+
+            Transaction transactionIn = Transaction.builder()
+                    .id(transactionInId)
+                    .accountId(accountId)
+                    .type(TransactionType.TRANSFER_IN)
+                    .amount(amount)
+                    .transferId(transferId)
+                    .build();
+
+            Account account = buildAccount(accountId, new BigDecimal("500.00"));
+
+            when(transactionRepository.findById(transactionInId)).thenReturn(Optional.of(transactionIn));
+            when(transactionRepository.existsByReversedTransactionId(transactionInId)).thenReturn(false);
+            when(accountRepository.findByIdWithLock(accountId)).thenReturn(Optional.of(account));
+            when(transferRepository.findById(transferId)).thenReturn(Optional.empty());
+
+            ResourceNotFoundException exception = assertThrows(
+                    ResourceNotFoundException.class,
+                    () -> transactionService.reverse(transactionInId)
+            );
+
+            assertEquals("Transferencia Não encontrada", exception.getMessage());
+            verify(accountRepository, never()).saveAll(any());
+            verify(transactionRepository, never()).save(any(Transaction.class));
+        }
     }
 }
